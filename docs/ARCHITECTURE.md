@@ -193,6 +193,6 @@ flowchart LR
   vercel -.-> blob
 ```
 
-Render is the live target, served at https://offertrust.pallabdas.me through a custom domain. It deploys from `main`, mounts a 1 GB disk for `data/`, and generates `APP_SECRET` and the admin password. `ANTHROPIC_API_KEY` is declared with `sync: false`, so its value is set in the Render dashboard and never stored in the repository. Cloud Run and Vercel are alternative targets, drawn dashed. Hosted environments refuse to start without `APP_SECRET` (`index.js:33`). The `/healthz` route checks that storage is reachable and returns 503 when it is not.
+The custom domain https://offertrust.pallabdas.me is served by the Vercel deployment, which uses Vercel Blob for storage. Render runs a mirror at https://offertrust-promptwars.onrender.com. Render deploys from `main`, mounts a 1 GB disk for `data/`, and generates `APP_SECRET` and the admin password. `ANTHROPIC_API_KEY` is declared with `sync: false`, so its value is set in the Render dashboard (and in the Vercel project settings for the custom domain) and never stored in the repository. Cloud Run and Vercel are alternative targets, drawn dashed. Hosted environments refuse to start without `APP_SECRET` (`index.js:33`). The `/healthz` route checks that storage is reachable and returns 503 when it is not.
 
 Sources: `render.yaml`, `Dockerfile`, `index.js`, `src/server-app.js:332`.

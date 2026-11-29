@@ -210,9 +210,9 @@ Tests start the app on a random local port with an in-memory store and a fixed c
 
 ### Deploy
 
-Live: https://offertrust.pallabdas.me (hosted on Render, custom domain)
+Live: https://offertrust.pallabdas.me (Vercel, custom domain). Render mirror: https://offertrust-promptwars.onrender.com
 
-The `render.yaml` Blueprint deploys a web service from `main` with a persistent disk for `data/`. Render generates `APP_SECRET` and the admin password. Read the admin password from the service environment when you need the live review workspace. The service uses `/healthz` for health checks. To turn on the offer advisor, add `ANTHROPIC_API_KEY` in the Render service environment (the Blueprint declares it with `sync: false`, so the key never lives in the repository).
+The `render.yaml` Blueprint deploys a web service from `main` with a persistent disk for `data/`. Render generates `APP_SECRET` and the admin password. Read the admin password from the service environment when you need the live review workspace. The service uses `/healthz` for health checks. To turn on the offer advisor, add `ANTHROPIC_API_KEY` to the environment of each deployment (Vercel project settings for the custom domain, Render service settings for the mirror). The Blueprint declares it with `sync: false`, so the key never lives in the repository.
 
 A Dockerfile (Cloud Run with Firestore) and Vercel support (Vercel Blob, through the default export in `index.js`) are also included as alternative targets.
 
