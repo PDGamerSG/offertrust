@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createPublicKey, verify } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -235,4 +236,45 @@ test('blob updates preserve strong ETags and retry competing writes', async () =
     storage.change('PUBLIC', (state) => { state.members.count += 1; }),
   ]);
   assert.equal((await storage.read('PUBLIC')).members.count, 2);
+});
+
+test('signed public receipts can be verified independently and detect edits', async (t) => {
+  const h = await harness(t);
+  const recruiter = h.client();
+  const publicClient = h.client();
+  await demo(recruiter);
+  const { code, invite } = await createAndIssue(recruiter);
+  const response = await publicClient('/api/verify/' + code);
+  const keyResponse = await publicClient('/api/verify/jwks.json');
+  assert.equal(response.status, 200);
+  assert.equal(keyResponse.status, 200);
+  assert.equal(keyResponse.body.keys.length, 1);
+
+  const [header, payload, signature] = response.body.proof.split('.');
+  const protectedHeader = JSON.parse(Buffer.from(header, 'base64url'));
+  const key = keyResponse.body.keys[0];
+  assert.equal(protectedHeader.alg, 'EdDSA');
+  assert.equal(protectedHeader.typ, 'offertrust-receipt+jws');
+  assert.equal(key.kid, protectedHeader.kid);
+  assert.equal(key.crv, 'Ed25519');
+  assert.ok(!Object.hasOwn(key, 'd'));
+
+  const publicKey = createPublicKey({ key, format: 'jwk' });
+  const signatureBytes = Buffer.from(signature, 'base64url');
+  assert.equal(verify(null, Buffer.from(header + '.' + payload), publicKey, signatureBytes), true);
+  const claims = JSON.parse(Buffer.from(payload, 'base64url'));
+  assert.deepEqual(claims, { version: 1, checkedAt: '2030-04-05T10:00:00.000Z', receipt: response.body.receipt });
+  for (const value of [terms.candidateName, terms.candidateEmail, String(terms.amount), terms.notes, invite]) {
+    assert.ok(!JSON.stringify(claims).includes(value));
+  }
+  claims.receipt.status = 'accepted';
+  const edited = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  assert.equal(verify(null, Buffer.from(header + '.' + edited), publicKey, signatureBytes), false);
+
+  await recruiter('/api/offers/' + code + '/actions', 'POST', { action: 'revoke' });
+  const revoked = (await publicClient('/api/verify/' + code)).body;
+  assert.equal(revoked.receipt.result, 'revoked');
+  assert.notEqual(revoked.proof, response.body.proof);
+  const [revokedHeader, revokedPayload, revokedSignature] = revoked.proof.split('.');
+  assert.equal(verify(null, Buffer.from(revokedHeader + '.' + revokedPayload), publicKey, Buffer.from(revokedSignature, 'base64url')), true);
 });

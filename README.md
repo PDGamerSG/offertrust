@@ -106,6 +106,10 @@ The public verifier shows only the employer, issuer approval, offer status, and 
 
 `src/assess.js` runs 16 rules over the pasted text and the optional sender, role, employer and pay. Thirteen rules add risk: upfront fees, requests for bank or ID details, crypto or gift card payment, chat-only interviews, pressure to act fast, a free email sender for a named employer, a sender domain that does not match the employer, unrealistic pay, selection without an interview, a vague role, shouty formatting, requests for secrecy, and shortened links. Three rules lower risk: an offer code that passes OfferTrust verification, a sender on the employer's own domain, and a described formal hiring process. The server checks the offer code with the same logic as the public verifier, and the response says whether the code was verified, not found, expired, revoked, from an unapproved issuer, or failed its integrity check. The score is clamped to 0 to 100. A score of 60 or more is high risk, 30 or more is medium, and lower is low.
 
+### Independently verifiable receipts
+
+`GET /api/verify/:code` returns the live public receipt and a compact JWS in `proof`. Verify the signature with the matching Ed25519 key by `kid` from `GET /api/verify/jwks.json` on the trusted deployment. The signed payload holds `version`, `checkedAt`, and the public receipt. Each signature attests to the result at `checkedAt`. Look up the code again for current status. Deployments with different signing secrets publish different keys.
+
 ### Tamper-evident timeline
 
 `src/audit.js` chains every offer event: each hash is SHA-256 of the previous hash and the event, starting from a seed derived from the offer code. `appendEvent` in `src/domain.js` updates the stored chain head. Reading an offer recomputes the chain, so editing, removing, or reordering any event shows as an altered timeline. Offers saved before the chain existed report it as not recorded and start a chain on their next event.

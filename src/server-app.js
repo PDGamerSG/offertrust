@@ -14,6 +14,7 @@ import { offerInsights } from './insights.js';
 import { compareOffers } from './compare.js';
 import { deadlineEvent } from './calendar.js';
 import { auditReport } from './audit.js';
+import { createReceiptSigner } from './receipt-proof.js';
 import { verificationBadge, verificationQr } from './badge.js';
 import { LOCATIONS, benchmarkOffer } from './benchmark.js';
 import { ASKS, templateDraft, validateNegotiation } from './negotiate.js';
@@ -111,6 +112,7 @@ export function createApp({
   if (!store || typeof secret !== 'string' || secret.length < 32) throw new Error('Configure a store and an APP_SECRET with at least 32 characters.');
   const api = express.Router();
   const pages = versionedPages();
+  const receiptSigner = createReceiptSigner(secret);
   const authLimit = limited(24, 15 * 60 * 1000);
   const demoLimit = limited(45, 5 * 60 * 1000);
   const verifyLimit = limited(120, 5 * 60 * 1000);
@@ -528,9 +530,8 @@ export function createApp({
     res.json({ actor: await identity(actor), offer: offerView(offer, now), audit: auditSummary(offer) });
   });
 
-  async function receiptFor(value) {
+  async function receiptFor(value, now = clock()) {
     const code = codeParam(value);
-    const now = clock();
     const workspace = code.split('-')[1];
     if (demoEnabled && code === SAMPLE) return sampleReceipt(secret, now);
     if (workspace === 'SAMPLE') fail(404, 'No offer found for that code.');
@@ -540,8 +541,14 @@ export function createApp({
     return publicReceipt(offer, state.members[offer.issuerId], secret, now, workspace !== LIVE);
   }
 
+  api.get('/verify/jwks.json', (_req, res) => {
+    res.json(receiptSigner.jwks);
+  });
+
   api.get('/verify/:code', verifyLimit, async (req, res) => {
-    res.json({ receipt: await receiptFor(req.params.code) });
+    const checkedAt = clock();
+    const receipt = await receiptFor(req.params.code, checkedAt);
+    res.json({ receipt, proof: receiptSigner.proof(receipt, checkedAt) });
   });
 
   function siteOrigin(req) {

@@ -111,7 +111,15 @@ export function openApiDocument(serverUrl = '/') {
       '/api/offers/{code}/actions': { post: operation('Offers', 'Issue, revoke, accept, or decline an offer', { auth: true, params: code, request: { type: 'object', required: ['action'], properties: { action: { enum: ['issue', 'revoke', 'accept', 'decline'] } } } }) },
       '/api/activity': { get: operation('Offers', 'Recent events across the recruiter\'s offers', { auth: true, params: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }] }) },
       '/api/insights': { get: operation('Offers', 'Totals, acceptance rate, reply time, expiring offers, and ranked nudges', { auth: true }) },
-      '/api/verify/{code}': { get: operation('Verification', 'Public receipt: employer approval, status, and integrity, without personal data', { limit: '120 requests per 5 minutes', params: code, response: { type: 'object', properties: { receipt: { $ref: '#/components/schemas/Receipt' } } } }) },
+      '/api/verify/jwks.json': { get: operation('Verification', 'Public Ed25519 keys for verifying receipt signatures', {
+        response: { type: 'object', required: ['keys'], properties: { keys: { type: 'array', items: open } } },
+      }) },
+      '/api/verify/{code}': { get: operation('Verification', 'Public receipt with an Ed25519-signed snapshot', {
+        limit: '120 requests per 5 minutes', params: code,
+        response: { type: 'object', required: ['receipt', 'proof'], properties: {
+          receipt: { $ref: '#/components/schemas/Receipt' }, proof: { type: 'string', description: 'Compact JWS over the receipt and its verification timestamp.' },
+        } },
+      }) },
       '/api/verify/batch': { post: operation('Verification', 'Verify up to 25 offer codes at once', { limit: '120 requests per 5 minutes', request: { type: 'object', required: ['codes'], properties: { codes: { type: 'array', maxItems: 25, items: { type: 'string' } } } } }) },
       '/api/verify/{code}/badge.svg': { get: operation('Verification', 'Embeddable SVG badge that reflects the live verification result', { params: code, produces: 'image/svg+xml' }) },
       '/api/verify/{code}/qr.svg': { get: operation('Verification', 'QR code that opens the public receipt', { params: code, produces: 'image/svg+xml' }) },
