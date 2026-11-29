@@ -517,7 +517,7 @@ function developersPage(spec) {
       <div class="panel-head"><div><h2 id="examples-title">Quick start</h2><p>Copy a request and run it from a terminal.</p></div></div>
       <div class="example-grid">${examples.map(([title, snippet]) => html`<div class="example">
         <div class="example-head"><h3>${title}</h3><button class="button ghost compact" type="button" data-action="copy" data-copy="${snippet}">Copy</button></div>
-        <pre><code>${snippet}</code></pre></div>`)}</div>
+        <pre tabindex="0" aria-label="${title} example"><code>${snippet}</code></pre></div>`)}</div>
     </section>
     ${groups.map((group) => html`<section class="panel api-group" aria-labelledby="group-${group.name.replace(/\W+/g, '-')}">
       <div class="panel-head"><div><h2 id="group-${group.name.replace(/\W+/g, '-')}">${group.name}</h2><p>${group.description}</p></div></div>

@@ -218,6 +218,7 @@ Taken from the Render mirror at 1440 × 900 in headless Chromium.
 - Results from the scam check, pay check, comparison and negotiation coach are announced through `aria-live` regions, and focus moves to the result heading.
 - The workspace follows the system dark setting, honours reduced-motion preferences, and adds borders to status chips in forced-colors mode.
 - Charts and bands carry text alternatives, and every status has a text label as well as a color.
+- Audited with axe-core 4.14 (WCAG 2.0 and 2.1 A and AA rules plus best practices) on 13 pages, in both light and dark themes, with no violations.
 
 ## Tech stack
 
