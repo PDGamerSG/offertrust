@@ -305,8 +305,8 @@ function dashboard(offers, insights) {
     ['circleCheck', 'Accepted', offers.filter((o) => o.status === 'accepted').length, 'mint'],
     ['pen', 'Drafts', offers.filter((o) => o.status === 'draft').length, 'lilac'],
   ];
-  const create = actor.issuerStatus === 'verified'
-    ? html`<a class="button primary" href="/offers/new" data-link>${icon('plus', 19)} New offer</a>` : null;
+  const create = html`<a class="button secondary" href="/api/offers/export" download>${icon('file', 18)} Export CSV</a>
+    ${actor.issuerStatus === 'verified' && html`<a class="button primary" href="/offers/new" data-link>${icon('plus', 19)} New offer</a>`}`;
   return html`
     ${pageHeading('Recruitment offers', 'Manage offers and track every candidate decision.', create)}
     ${actor.issuerStatus !== 'verified' && html`<div class="notice" role="status">${icon('building')} <div><strong>${actor.issuerStatus === 'rejected' ? 'Employer verification declined' : 'Employer verification pending'}</strong><p>You can issue offers once your employer is approved.</p></div><button class="button compact secondary" type="button" data-action="refresh">Refresh</button></div>`}

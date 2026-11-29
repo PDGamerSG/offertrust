@@ -121,3 +121,18 @@ test('assistant views serve the application shell', async (t) => {
     assert.match(page.text, /id="app"/, view);
   }
 });
+
+test('recruiters can export offers as CSV with formula cells neutralised', async (t) => {
+  const get = await harness(t);
+  assert.equal((await get('/api/offers/export')).status, 401);
+  const login = await get('/api/demo', json({ role: 'recruiter' }));
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const exported = await get('/api/offers/export', { headers: { Cookie: cookie } });
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get('content-type'), /text\/csv/);
+  assert.match(exported.headers.get('content-disposition'), /attachment/);
+  const lines = exported.text.trim().split('\r\n');
+  assert.match(lines[0], /^code,candidateName,/);
+  assert.ok(lines.length > 1);
+  assert.ok(lines.slice(1).every((line) => !/(^|,)"[=+\-@]/.test(line)));
+});

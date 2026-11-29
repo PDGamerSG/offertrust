@@ -237,6 +237,27 @@ export function createApp({
     res.json({ insights: offerInsights(offers, now) });
   });
 
+  api.get('/offers/export', async (req, res) => {
+    const actor = requireRole(req, 'recruiter');
+    const state = await store.read(actor.workspace);
+    const now = clock();
+    const columns = ['code', 'candidateName', 'candidateEmail', 'title', 'employmentType', 'workMode', 'location',
+      'amount', 'currency', 'status', 'expiresOn', 'createdAt', 'issuedAt'];
+    const cell = (value) => {
+      let text = String(value ?? '');
+      if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const rows = Object.values(state.offers)
+      .filter((offer) => canView(offer, actor, state))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((offer) => offerView(offer, now))
+      .map((offer) => columns.map((column) => cell(offer[column])).join(','));
+    res.set('Content-Disposition', 'attachment; filename="offertrust-offers.csv"')
+      .type('text/csv; charset=utf-8')
+      .send([columns.join(','), ...rows].join('\r\n') + '\r\n');
+  });
+
   api.post('/assess', assessLimit, (req, res) => {
     let assessment;
     try {
