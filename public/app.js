@@ -259,6 +259,9 @@ function assessmentView(result) {
       <div class="risk-score"><strong>${result.score}</strong><span>/100</span></div>
       <div><span class="risk-chip ${result.level}">${tone}</span><h2 id="assessment-title">${result.verdict}</h2></div>
     </div>
+    ${result.verification && html`<p class="verification-note ${result.verification.result === 'verified' ? 'ok' : 'warn'}">${result.verification.result === 'verified'
+      ? html`Offer code ${result.verification.code} passed OfferTrust verification.`
+      : html`Offer code ${result.verification.code} did not pass verification (${result.verification.result}).`}</p>`}
     <meter class="risk-meter ${result.level}" min="0" max="100" low="30" high="60" optimum="0" value="${result.score}">${result.score} out of 100</meter>
     <div class="assessment-body">
       <div><h3>Signals found</h3>
@@ -283,7 +286,7 @@ function checkPage(prefill = {}) {
           <label>Company named in the offer <input name="employer" maxlength="200" value="${prefill.employer}" placeholder="Company name"></label>
         </div>
         <label>Offered pay (optional) <input name="salary" type="number" min="0" step="any" value="${prefill.salary}" placeholder="Amount"></label>
-        <label class="check-line"><input type="checkbox" name="verified" value="true"> The offer code passed OfferTrust verification</label>
+        <label>OfferTrust offer code (optional) <input name="offerCode" maxlength="48" placeholder="OT-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
         <p class="form-error" role="alert" hidden></p>
         <div class="form-actions">
           <button class="button secondary" type="button" data-action="assess-example">Load a suspicious example</button>
@@ -784,7 +787,7 @@ app.addEventListener('submit', async (event) => {
       const payload = { text: body.text };
       for (const key of ['sender', 'employer']) if (body[key]?.trim()) payload[key] = body[key].trim();
       if (body.salary !== '') payload.salary = Number(body.salary);
-      if (body.verified) payload.verified = true;
+      if (body.offerCode?.trim()) payload.offerCode = body.offerCode.trim().toUpperCase();
       const result = await api('/assess', 'POST', payload);
       const target = document.querySelector('#assess-result');
       render(target, assessmentView(result));

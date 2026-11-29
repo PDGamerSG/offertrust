@@ -136,3 +136,19 @@ test('recruiters can export offers as CSV with formula cells neutralised', async
   assert.ok(lines.length > 1);
   assert.ok(lines.slice(1).every((line) => !/(^|,)"[=+\-@]/.test(line)));
 });
+
+test('the scam check verifies offer codes on the server instead of trusting the client', async (t) => {
+  const get = await harness(t);
+  const text = 'Thank you for interviewing with us. Please find the official offer letter attached for the designer role. HR will call to confirm the joining date.';
+  const forged = JSON.parse((await get('/api/assess', json({ text, verified: true }))).text);
+  const plain = JSON.parse((await get('/api/assess', json({ text }))).text);
+  assert.equal(forged.score, plain.score);
+  assert.ok(!forged.signals.some((signal) => signal.id === 'verified'));
+  const session = JSON.parse((await get('/api/session')).text);
+  const checked = JSON.parse((await get('/api/assess', json({ text, offerCode: session.sampleCode }))).text);
+  assert.equal(checked.verification.result, 'verified');
+  assert.ok(checked.signals.some((signal) => signal.id === 'verified'));
+  const missing = JSON.parse((await get('/api/assess', json({ text, offerCode: 'OT-ABCDEF123456-ZZZZZZ' }))).text);
+  assert.equal(missing.verification.result, 'not-found');
+  assert.ok(!missing.signals.some((signal) => signal.id === 'verified'));
+});

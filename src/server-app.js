@@ -258,15 +258,27 @@ export function createApp({
       .send([columns.join(','), ...rows].join('\r\n') + '\r\n');
   });
 
-  api.post('/assess', assessLimit, (req, res) => {
+  api.post('/assess', assessLimit, async (req, res) => {
+    const { offerCode, verified: ignored, ...input } = req.body ?? {};
+    let receipt = null;
+    if (offerCode !== undefined && offerCode !== null && offerCode !== '') {
+      if (typeof offerCode !== 'string' || offerCode.length > 48) fail(422, 'Enter a valid offer code.');
+      receipt = await receiptFor(offerCode).catch((error) => {
+        if (error instanceof AppError && error.status === 404) return null;
+        throw error;
+      });
+    }
     let assessment;
     try {
-      assessment = assessOffer(req.body ?? {});
+      assessment = assessOffer({ ...input, verified: receipt?.result === 'verified' });
     } catch (error) {
       if (error.status === 422) fail(422, error.message);
       throw error;
     }
-    res.json(assessment);
+    res.json({
+      ...assessment,
+      verification: offerCode ? { code: String(offerCode).trim().toUpperCase(), result: receipt?.result ?? 'not-found' } : null,
+    });
   });
 
   api.post('/offers', async (req, res) => {
@@ -360,16 +372,20 @@ export function createApp({
     res.json({ actor: await identity(actor), offer: offerView(offer, clock()) });
   });
 
-  api.get('/verify/:code', verifyLimit, async (req, res) => {
-    const code = codeParam(req.params.code);
+  async function receiptFor(value) {
+    const code = codeParam(value);
     const now = clock();
     const workspace = code.split('-')[1];
-    if (demoEnabled && code === SAMPLE) return res.json({ receipt: sampleReceipt(secret, now) });
+    if (demoEnabled && code === SAMPLE) return sampleReceipt(secret, now);
     if (workspace === 'SAMPLE') fail(404, 'No offer found for that code.');
     const state = await store.read(workspace);
     const offer = state.offers[code];
     if (!offer || offer.status === 'draft') fail(404, 'No offer found for that code.');
-    res.json({ receipt: publicReceipt(offer, state.members[offer.issuerId], secret, now, workspace !== LIVE) });
+    return publicReceipt(offer, state.members[offer.issuerId], secret, now, workspace !== LIVE);
+  }
+
+  api.get('/verify/:code', verifyLimit, async (req, res) => {
+    res.json({ receipt: await receiptFor(req.params.code) });
   });
 
   api.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));

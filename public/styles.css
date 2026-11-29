@@ -685,3 +685,6 @@ form label > input, form label > select, form label > textarea { display: block;
   .check-grid, .assessment-body, .insight-grid { grid-template-columns: 1fr; }
   .assessment-head { flex-direction: column; align-items: flex-start; gap: 8px; }
 }
+.verification-note { margin: 0; padding: 10px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; }
+.verification-note.ok { background: #e8f6ee; color: #1f7a4a; }
+.verification-note.warn { background: #fff5e6; color: #9a5b00; }
