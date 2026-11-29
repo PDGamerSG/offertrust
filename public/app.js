@@ -113,14 +113,14 @@ function roleLink(role, label, symbol, active) {
 function shell(path, content) {
   const actor = state.actor;
   const playground = actor?.playground;
-  const offers = path === '/' || path.startsWith('/offers');
+  const offers = path === '/app' || path.startsWith('/offers');
   const candidate = path === '/candidate' || path === '/offer';
   const review = path === '/review';
   const label = path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
     <div class="layout">
       <aside class="sidebar">
-        <a class="brand" href="/" data-link><img src="/favicon.svg" width="38" height="38" alt=""><span>OfferTrust</span></a>
+        <a class="brand" href="/"><img src="/favicon.svg" width="38" height="38" alt=""><span>OfferTrust</span></a>
         <nav class="nav" aria-label="Main navigation">
           <div class="nav-group">
             <p>Workspace</p>
@@ -145,7 +145,7 @@ function shell(path, content) {
       </aside>
       <div class="workspace">
         <header class="topbar">
-          <a class="mobile-brand" href="/" data-link aria-label="OfferTrust home"><img src="/favicon.svg" width="34" height="34" alt=""></a>
+          <a class="mobile-brand" href="/" aria-label="OfferTrust home"><img src="/favicon.svg" width="34" height="34" alt=""></a>
           <div class="breadcrumb"><span>Workspace</span> ${icon('chevron', 13)} <strong>${label}</strong></div>
           <div class="top-actions">
             ${playground ? html`<label class="role-select"><span class="sr-only">Switch demo role</span>${icon('lab', 16)}
@@ -429,7 +429,7 @@ function accessPage(title = 'Sign in to open this workspace') {
 
 function messagePage(title, description) {
   return html`<div class="panel">${empty(title, description, 'warning',
-    html`<a class="button secondary" href="/" data-link>Back to workspace</a>`)}</div>`;
+    html`<a class="button secondary" href="/app" data-link>Back to workspace</a>`)}</div>`;
 }
 
 async function fetchSession() {
@@ -464,7 +464,7 @@ async function route({ focus = true } = {}) {
 
   let content;
   try {
-    if (path === '/' || path === '/offers') {
+    if (path === '/app' || path === '/offers') {
       if (!state.actor && state.demoEnabled) await setRole('recruiter');
       if (state.actor && state.actor.role !== 'recruiter') {
         path = roleRoutes[state.actor.role];
@@ -499,7 +499,7 @@ async function route({ focus = true } = {}) {
       }
     } else if (path === '/review') {
       content = state.actor?.role === 'admin' ? reviewPage((await api('/recruiters')).recruiters) : accessPage('Administrator access');
-    } else if (path === '/' || path === '/offers') {
+    } else if (path === '/app' || path === '/offers') {
       content = state.actor ? dashboard((await api('/offers')).offers) : accessPage();
     } else if (path === '/offers/new') {
       content = state.actor?.issuerStatus === 'verified' ? offerForm() : accessPage('Approved issuer access');

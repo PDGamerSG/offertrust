@@ -12,7 +12,7 @@ const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
 const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
-const views = ['/', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer'];
+const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer'];
 
 function limited(limit, windowMs) {
   return rateLimit({
@@ -331,8 +331,11 @@ export function createApp({
   app.use('/api', api);
   app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
   app.use(express.static(web, { index: false, maxAge: '1h' }));
-  app.get([...views, '/offers/:code', '/offers/:code/edit'], (req, res) => {
+  app.get('/', (req, res) => {
     res.set('Cache-Control', 'no-cache').sendFile(web + 'index.html');
+  });
+  app.get([...views, '/offers/:code', '/offers/:code/edit'], (req, res) => {
+    res.set('Cache-Control', 'no-cache').sendFile(web + 'app.html');
   });
   app.use((req, res) => res.status(404).type('text').send('Page not found.'));
   app.use((error, req, res, next) => {

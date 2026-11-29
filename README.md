@@ -1,20 +1,104 @@
 # OfferTrust
 
-OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review terms and respond through private invitations, and anyone can check an offer code on a public receipt without access to the candidate's identity or salary.
+OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review terms and respond through private invitations, and anyone can check an offer code on a public receipt without seeing the candidate's identity or salary.
 
-Built for **PromptWars × Codex Monarch** and its **OfferTrust – A Transparent and Verified Recruitment Offer Portal** challenge.
+Built for **PromptWars**: **OfferTrust – A Transparent and Verified Recruitment Offer Portal**.
 
-## Try it
+- Live demo: https://offertrust-promptwars.onrender.com
+- Repository: https://github.com/PDGamerSG/offertrust
 
-[Render demo](https://offertrust-promptwars.onrender.com) · [Vercel demo](https://offertrust-liard.vercel.app)
+## Chosen vertical
 
-1. Open **Recruitment offers** in the demo. Select Maya Patel to inspect an issued offer and copy its public receipt or private invitation.
-2. Select **New offer**, enter fictional terms, save the draft, and issue it. The issued terms are locked and the activity timeline records the change.
-3. Open the private invitation in another browser session. Accept or decline the offer, then refresh the recruiter view to see the decision.
-4. Open **Verify an offer** and use a public receipt link, a verification code, or **Try a sample code**.
-5. Switch to **Issuer review** to approve the fictional pending employer or suspend an existing issuer. Suspending an issuer invalidates its approval on public receipts.
+Recruitment and HR trust, through the OfferTrust challenge.
 
-The demo uses an isolated workspace and fictional records. For live workflows, the operator reviews a recruiter's employer claim before enabling issuance. Candidates receive a private invitation from their recruiter. Candidates and recruiters can print a copy of issued terms.
+## Problem
+
+Job offers usually travel as email attachments and chat messages. A candidate cannot easily confirm who issued an offer, whether the terms were changed after sending, or whether it is still open. Fake offers from impersonated employers are a common recruitment scam. Hiring teams have no shared record of what was offered and how the candidate answered.
+
+## Approach and logic
+
+Each decision is tied to a role and checked on the server.
+
+- **Recruiter** registers with an employer claim and evidence. Once approved, the recruiter drafts an offer, edits it while it is a draft, and issues it. Issuing locks the terms and signs them. The recruiter can revoke an open offer.
+- **Candidate** opens a private invitation link from the recruiter. The link signs them into that one offer only, where they can accept or decline.
+- **Admin** reviews employer claims and approves, rejects, or suspends issuers. Offers from an issuer that is not approved no longer verify.
+
+Offer state machine:
+
+```
+draft -> issued -> accepted
+                -> declined
+                -> expired   (issued and past its response date)
+                -> revoked   (withdrawn by the recruiter)
+```
+
+Only a draft can be edited or issued. Only an open issued offer can be accepted, declined, or revoked. Every change is recorded in the offer's activity timeline.
+
+When an offer is issued, the server computes an HMAC-SHA256 fingerprint of the terms with the app's signing key. Every later action and every verification recomputes it, so a record changed outside the app fails its integrity check. Private invitations are also HMAC-derived from the signed offer.
+
+The public verifier shows only the employer, issuer approval, offer status, and fingerprint. Candidate name, email, pay, and notes stay private.
+
+## How the solution works
+
+Pages:
+
+- `/` landing page.
+- `/app` the application (offers, new offer, candidate view, issuer review, sign in, register).
+- `/verify` public offer verifier. Accepts a receipt link or an offer code.
+
+API (JSON, under `/api`):
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/session` | anyone | Current user and demo settings |
+| POST | `/api/demo` | anyone | Start a fictional demo workspace as a role |
+| POST | `/api/register` | anyone | Register a recruiter (pending review) |
+| POST | `/api/login` | anyone | Sign in as recruiter or admin |
+| POST | `/api/logout` | anyone | Sign out |
+| GET | `/api/recruiters` | admin | List issuer accounts |
+| POST | `/api/recruiters/:id/review` | admin | Approve or reject an issuer |
+| GET | `/api/offers` | recruiter, candidate | List visible offers |
+| POST | `/api/offers` | approved recruiter | Create a draft |
+| GET | `/api/offers/:code` | recruiter, candidate | Read one offer |
+| PUT | `/api/offers/:code` | approved recruiter | Edit a draft |
+| POST | `/api/offers/:code/actions` | recruiter, candidate | `issue`, `revoke`, `accept`, or `decline` |
+| POST | `/api/invite` | candidate | Exchange a private invitation for a session |
+| GET | `/api/verify/:code` | anyone | Public receipt for an offer code |
+| GET | `/healthz` | anyone | Health check |
+
+## Security
+
+- Role and ownership checks run on the server for every offer and review action.
+- Sessions are HMAC-signed, HTTP-only, SameSite=Lax cookies that expire after 12 hours.
+- Passwords are hashed with scrypt. Comparisons use constant-time checks.
+- API writes reject cross-origin requests and non-JSON bodies. Request bodies are capped at 16 KB.
+- Rate limits apply to sign-in, demo, verification, and the API as a whole.
+- Helmet sets a strict Content Security Policy (self only, no framing), `nosniff`, and `no-referrer`.
+- Private invitation secrets travel in the URL fragment, so they are not sent to the server in request logs.
+- Store writes are conditional, so two competing decisions cannot both commit.
+
+## Accessibility
+
+- Semantic landmarks and headings, with labeled form fields and clear error messages.
+- Full keyboard navigation with visible focus styles.
+- Layouts adapt to small screens. Issued terms can be printed.
+
+## Testing
+
+```sh
+npm test         # node:test suite: API workflows, roles, receipts, routes, security headers
+npm run check    # syntax check of the server and client scripts
+npm audit --omit=dev --audit-level=moderate
+```
+
+Tests start the app on a random local port with an in-memory store and a fixed clock.
+
+## Assumptions
+
+- Employer claims are reviewed by a person (the admin) before a recruiter can issue offers.
+- Recruiters send the private invitation to the candidate through their own channel.
+- The demo uses fictional people and companies in an isolated workspace with up to 100 offers.
+- Changing the signing key invalidates existing receipts and invitations.
 
 ## Run locally
 
@@ -25,47 +109,22 @@ npm ci
 npm start
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The local server persists records and a generated signing key under the gitignored `data/` directory.
+Open http://localhost:8080. Records and a generated signing key are saved in the gitignored `data/` directory.
 
-Set `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` to enable the live administrator account. Use `DEMO_ENABLED=false` to disable demo workspaces. Set a persistent `APP_SECRET` of at least 32 characters in hosted environments. Changing the signing key invalidates existing receipts and invitations.
+Environment variables:
 
-```sh
-npm run check
-npm test
-npm audit --omit=dev --audit-level=moderate
-```
+- `APP_SECRET` signing key of at least 32 characters. Required in hosted environments.
+- `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters) enable the live admin account.
+- `DEMO_ENABLED=false` turns off demo workspaces.
 
-## Deploy
+## Deploy (Render)
 
-**Vercel** uses the Express project preset and a connected private Vercel Blob store. Configure `APP_SECRET`, `DEMO_ENABLED=true`, and optionally `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The connected store supplies `BLOB_READ_WRITE_TOKEN`. Run `vercel deploy`.
+Live: https://offertrust-promptwars.onrender.com
 
-**Render** uses the `render.yaml` Blueprint. It deploys a Starter web service with a 1 GB persistent disk in Singapore. Render generates the signing key and administrator password. Retrieve the administrator password from the service environment when you need the live review workspace.
+The `render.yaml` Blueprint deploys a web service with a persistent disk for `data/`. Render generates `APP_SECRET` and the admin password. Read the admin password from the service environment when you need the live review workspace. The service exposes `/healthz` for health checks.
 
-**Cloud Run** uses the included Dockerfile and a Firestore Native Mode database in the same Google Cloud project. Enable Cloud Run, Cloud Build, Artifact Registry, Firestore, and Secret Manager. Give the runtime service account `roles/datastore.user` and access to the signing-key secret. Use the existing default database or set `FIRESTORE_DATABASE` for a named database.
-
-```sh
-gcloud run deploy offertrust \
-  --source . \
-  --region asia-south1 \
-  --service-account offertrust-runtime@PROJECT_ID.iam.gserviceaccount.com \
-  --allow-unauthenticated \
-  --set-env-vars OFFERTRUST_STORE=firestore,DEMO_ENABLED=true \
-  --set-secrets APP_SECRET=offertrust-app-secret:latest \
-  --max-instances 3
-```
-
-Set the optional live administrator values through the Cloud Run service configuration. The service exposes `/healthz`. For hosted demos, Vercel Blob expires demo state seven days after the last write. Firestore demo documents carry an `expiresAt` field for an optional TTL policy. Each workspace supports up to 100 offers.
-
-## Security and accessibility
-
-- Issuer review and offer lifecycle transitions run server-side with role and ownership checks.
-- Private invitations use scoped bearer secrets in URL fragments and exchange them for HTTP-only sessions. Send private invitations only to the intended recipients.
-- Public receipts show employer approval, offer status, and a fingerprint of the signed terms. Identity, pay, and offer notes stay private.
-- Firestore transactions and Vercel Blob conditional writes prevent competing decisions from committing twice.
-- The interface supports keyboard navigation, labeled forms, visible focus, and layouts for small screens.
+A Dockerfile (Cloud Run with Firestore) and Vercel configuration (Vercel Blob) are also included as alternative targets.
 
 ## Credits
 
-The server entry point and container setup were adapted from Google's Apache-licensed Node.js Cloud Run starter. The application and its UI were built for this challenge. [Google Cloud Run starter](https://github.com/GoogleCloudPlatform/nodejs-docs-samples/tree/d31fbe042125fd50a0dbed5d4988ca6777988076/run/helloworld)
-
-OpenAI Codex assisted with design, implementation, testing, and deployment. The Manrope font is included under its SIL Open Font License. [Project license](LICENSE) · [Font license](public/fonts/OFL.txt)
+The server entry point and container setup were adapted from Google's Apache-licensed [Node.js Cloud Run starter](https://github.com/GoogleCloudPlatform/nodejs-docs-samples/tree/d31fbe042125fd50a0dbed5d4988ca6777988076/run/helloworld). The Manrope font is included under the SIL Open Font License. [Project license](LICENSE) · [Font license](public/fonts/OFL.txt)
