@@ -20,6 +20,7 @@ flowchart LR
   benchmark["Pay check<br/>src/benchmark.js"]
   negotiate["Negotiation coach<br/>src/negotiate.js"]
   openapi["API description<br/>src/openapi.js"]
+  assistant["Ask OfferTrust<br/>src/assistant.js, src/routes/assistant.js"]
   claude["Claude API<br/>@anthropic-ai/sdk"]
   store["Store interface<br/>src/store.js"]
   landing["Landing page<br/>public/index.html, landing.js"]
@@ -43,6 +44,10 @@ flowchart LR
   reports --> assess
   app --> store
   negotiate -.-> claude
+  app --> assistant
+  assistant -.-> claude
+  assistant --> assess
+  assistant --> benchmark
   advisor -.-> claude
   landing -- "fetch /api/assess" --> app
   app --> landing
@@ -96,6 +101,37 @@ Sources: `src/calendar.js`, `src/server-app.js:415`.
 
 - **Pay check.** `benchmarkOffer` matches the title to a role family, the location to a market, and scales the band by experience. Nothing is stored.
 - **Negotiation coach.** `validateNegotiation` checks the request, the server computes a pay check for context, then asks the shared Claude client for a draft or falls back to `templateDraft`.
+
+## Ask OfferTrust
+
+The assistant route normalises the conversation (at most 12 turns, the last user message up to 4000 characters) and builds four tools bound to the caller's session. With a Claude client, `createAssistant` sends the conversation and tool definitions, runs any requested tools, returns their results as `tool_result` blocks (errors marked `is_error`), and repeats for at most four rounds. Without a client, or when the model fails or refuses, `routeIntent` chooses tools from patterns in the latest message. The response lists the tools that ran and links to the matching pages.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant R as /api/assistant
+  participant C as Claude
+  participant T as Tools (caller's session)
+  U->>R: question
+  alt model configured
+    R->>C: conversation + tool definitions
+    loop up to 4 rounds
+      C-->>R: tool_use blocks
+      R->>T: verify_offer / scam_check / pay_check / my_offers
+      T-->>R: results
+      R->>C: tool_result blocks
+    end
+    C-->>R: answer
+  else no model, or it failed
+    R->>T: tools chosen by routeIntent
+    T-->>R: results
+  end
+  R-->>U: reply, checks run, links
+```
+
+## Client modules
+
+`public/app.js` keeps the shell, client routing and event handlers. Views live in ES modules under `public/js/`: `core.js` (state, the escaping HTML template tag, icons, the API client), `offers.js`, `tools.js`, `verification.js`, `developers.js` and `assistant.js`. Scripts and styles are served with `Cache-Control: no-cache`, and pages stamp their asset URLs with a content hash, so a deploy never mixes old and new modules.
 
 ## Context
 
