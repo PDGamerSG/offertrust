@@ -82,8 +82,10 @@ function buildContext(fields) {
 export function snippet(source, pattern) {
   const match = pattern.exec(source);
   if (!match) return null;
-  const start = Math.max(0, match.index - 15);
-  const end = Math.min(source.length, match.index + match[0].length + 15);
+  let start = Math.max(0, match.index - 15);
+  let end = Math.min(source.length, match.index + match[0].length + 15);
+  while (start > 0 && start < match.index && !/\s/.test(source[start - 1])) start += 1;
+  while (end < source.length && end > match.index + match[0].length && !/\s/.test(source[end])) end -= 1;
   return source.slice(start, end).replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
