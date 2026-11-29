@@ -39,6 +39,8 @@ npm audit --omit=dev --audit-level=moderate
 
 **Vercel** uses the Express project preset and a connected private Vercel Blob store. Configure `APP_SECRET`, `DEMO_ENABLED=true`, and optionally `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The connected store supplies `BLOB_READ_WRITE_TOKEN`. Run `vercel deploy`.
 
+**Render** uses the `render.yaml` Blueprint. It deploys a Starter web service with a 1 GB persistent disk in Singapore. Render generates the signing key and administrator password. Retrieve the administrator password from the service environment when you need the live review workspace.
+
 **Cloud Run** uses the included Dockerfile and a Firestore Native Mode database in the same Google Cloud project. Enable Cloud Run, Cloud Build, Artifact Registry, Firestore, and Secret Manager. Give the runtime service account `roles/datastore.user` and access to the signing-key secret. Use the existing default database or set `FIRESTORE_DATABASE` for a named database.
 
 ```sh

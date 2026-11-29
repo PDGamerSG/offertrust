@@ -14,6 +14,8 @@ const require = createRequire(import.meta.url);
 const directory = process.env.DATA_DIR || 'data';
 const cloud = Boolean(process.env.K_SERVICE);
 const vercel = Boolean(process.env.VERCEL);
+const render = process.env.RENDER === 'true';
+const hosted = cloud || vercel || render;
 const firestore = process.env.OFFERTRUST_STORE === 'firestore';
 
 function localSecret() {
@@ -28,7 +30,7 @@ function localSecret() {
 }
 
 if (cloud && !firestore) throw new Error('Configure OFFERTRUST_STORE=firestore for persistent Cloud Run data.');
-if ((cloud || firestore || vercel) && !process.env.APP_SECRET) throw new Error('Set APP_SECRET before using hosted storage.');
+if ((hosted || firestore) && !process.env.APP_SECRET) throw new Error('Set APP_SECRET before using hosted storage.');
 
 let store;
 if (vercel) {
@@ -43,8 +45,8 @@ if (vercel) {
 
 const app = createApp({
   app: express(), store, secret: process.env.APP_SECRET || localSecret(),
-  demoEnabled: process.env.DEMO_ENABLED === 'true' || (!cloud && !vercel && process.env.DEMO_ENABLED !== 'false'),
-  adminEmail: process.env.ADMIN_EMAIL, adminPassword: process.env.ADMIN_PASSWORD, secure: cloud || vercel,
+  demoEnabled: process.env.DEMO_ENABLED === 'true' || (!hosted && process.env.DEMO_ENABLED !== 'false'),
+  adminEmail: process.env.ADMIN_EMAIL, adminPassword: process.env.ADMIN_PASSWORD, secure: hosted,
 });
 const port = Number(process.env.PORT) || 8080;
 if (!vercel) app.listen(port, '0.0.0.0', () => console.log('OfferTrust listening on port ' + port));

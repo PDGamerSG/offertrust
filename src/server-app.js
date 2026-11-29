@@ -340,7 +340,9 @@ export function createApp({
     if (error instanceof AppError) return res.status(error.status).json({ error: error.message });
     if (error.type === 'entity.too.large') return res.status(413).json({ error: 'The request is too large.' });
     if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Send valid JSON.' });
-    console.error('Request failed', error.name, error.code ?? '');
+    const frames = error.stack?.split('\n').slice(1, 4).map((frame) => frame.trim()).join(' ');
+    const blobMessage = error.message?.startsWith('Vercel Blob:') ? error.message.slice(0, 160) : '';
+    console.error('Request failed', error.constructor.name, error.code ?? '', blobMessage, frames ?? '');
     res.status(500).json({ error: 'Something went wrong. Try again shortly.' });
   });
   return app;
