@@ -15,6 +15,7 @@ import { createReceiptSigner } from './receipt-proof.js';
 import { addReport, demoReports } from './reports.js';
 import { registerToolRoutes } from './routes/tools.js';
 import { registerVerificationRoutes } from './routes/verification.js';
+import { registerAssistantRoutes } from './routes/assistant.js';
 import { openApiDocument } from './openapi.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
@@ -102,7 +103,7 @@ function offerOutput(offer, actor, state, now, secret) {
 
 export function createApp({
   app = express(), store, secret, demoEnabled = false, adminEmail = '', adminPassword = '', secure = false,
-  clock = () => new Date(), advisor = null, negotiator = null,
+  clock = () => new Date(), advisor = null, negotiator = null, assistant = null,
 }) {
   if (!store || typeof secret !== 'string' || secret.length < 32) throw new Error('Configure a store and an APP_SECRET with at least 32 characters.');
   const api = express.Router();
@@ -114,6 +115,7 @@ export function createApp({
   const assessLimit = limited(60, 5 * 60 * 1000);
   const adviseLimit = limited(10, 5 * 60 * 1000);
   const reportLimit = limited(10, 15 * 60 * 1000);
+  const assistantLimit = limited(30, 5 * 60 * 1000);
   const cookie = { httpOnly: true, sameSite: 'lax', secure, path: '/' };
   const configuredAdmin = adminEmail.trim().toLowerCase();
   const adminReady = configuredAdmin && adminPassword.length >= 12;
@@ -161,7 +163,7 @@ export function createApp({
   api.use(limited(450, 5 * 60 * 1000), express.json({ limit: '16kb' }));
 
   api.get('/session', async (req, res) => {
-    res.json({ actor: await identity(req.actor), demoEnabled, sampleCode: demoEnabled ? SAMPLE : null, advisorEnabled: Boolean(advisor), negotiatorEnabled: Boolean(negotiator) });
+    res.json({ actor: await identity(req.actor), demoEnabled, sampleCode: demoEnabled ? SAMPLE : null, advisorEnabled: Boolean(advisor), negotiatorEnabled: Boolean(negotiator), assistantModel: Boolean(assistant) });
   });
 
   api.post('/demo', demoLimit, async (req, res) => {
@@ -258,12 +260,18 @@ export function createApp({
     res.json({ offers });
   });
 
+  async function visibleOffers(actor, now = clock()) {
+    const state = await store.read(actor.workspace);
+    return Object.values(state.offers)
+      .filter((offer) => canView(offer, actor, state)
+        && (actor.role !== 'candidate' || equal(offer.fingerprint, fingerprint(secret, offer))))
+      .map((offer) => offerView(offer, now));
+  }
+
   api.get('/activity', async (req, res) => {
     const actor = requireRole(req, 'recruiter');
-    const state = await store.read(actor.workspace);
     const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
-    const activity = Object.values(state.offers)
-      .filter((offer) => canView(offer, actor, state))
+    const activity = (await visibleOffers(actor))
       .flatMap((offer) => offer.events.map((event) => ({
         code: offer.code, candidateName: offer.candidateName, title: offer.title, type: event.type, by: event.by, at: event.at,
       })))
@@ -274,12 +282,8 @@ export function createApp({
 
   api.get('/insights', async (req, res) => {
     const actor = requireRole(req, 'recruiter');
-    const state = await store.read(actor.workspace);
     const now = clock();
-    const offers = Object.values(state.offers)
-      .filter((offer) => canView(offer, actor, state))
-      .map((offer) => offerView(offer, now));
-    res.json({ insights: offerInsights(offers, now) });
+    res.json({ insights: offerInsights(await visibleOffers(actor, now), now) });
   });
 
   api.get('/offers/export', async (req, res) => {
@@ -448,7 +452,8 @@ export function createApp({
     limits: { verifyLimit, assessLimit, adviseLimit, reportLimit },
   };
   registerVerificationRoutes(api, shared);
-  registerToolRoutes(api, shared);
+  const { assessWithReports } = registerToolRoutes(api, shared);
+  registerAssistantRoutes(api, { ...shared, assistant, assessWithReports, visibleOffers, limits: { ...shared.limits, assistantLimit } });
 
   api.get('/openapi.json', (req, res) => {
     res.set('Cache-Control', 'public, max-age=300').json(openApiDocument(siteOrigin(req)));

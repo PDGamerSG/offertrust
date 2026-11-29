@@ -11,6 +11,7 @@ import { createApp } from './src/server-app.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { createAdvisor } from './src/advisor.js';
 import { createNegotiator } from './src/negotiate.js';
+import { createAssistant } from './src/assistant.js';
 import { createBlobStore, createFirestoreStore, createStore } from './src/store.js';
 
 const require = createRequire(import.meta.url);
@@ -56,6 +57,7 @@ const app = createApp({
   adminEmail: process.env.ADMIN_EMAIL, adminPassword: process.env.ADMIN_PASSWORD, secure: hosted,
   advisor: anthropic && createAdvisor({ client: anthropic }),
   negotiator: anthropic && createNegotiator({ client: anthropic }),
+  assistant: anthropic && createAssistant({ client: anthropic }),
 });
 const port = Number(process.env.PORT) || 8080;
 if (!vercel) app.listen(port, '0.0.0.0', () => console.log('OfferTrust listening on port ' + port));

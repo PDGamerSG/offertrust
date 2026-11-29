@@ -147,7 +147,10 @@ test('the scam check verifies offer codes on the server instead of trusting the 
   const session = JSON.parse((await get('/api/session')).text);
   const checked = JSON.parse((await get('/api/assess', json({ text, offerCode: session.sampleCode }))).text);
   assert.equal(checked.verification.result, 'verified');
-  assert.ok(checked.signals.some((signal) => signal.id === 'verified'));
+  assert.ok(checked.signals.some((signal) => signal.id === 'demo_code'), 'the public sample is a demo record, not a real offer');
+  assert.ok(!checked.signals.some((signal) => signal.id === 'verified'));
+  const smuggled = JSON.parse((await get('/api/assess', json({ text, verified: true, verifiedOffer: { company: 'Anything' } }))).text);
+  assert.equal(smuggled.score, plain.score);
   const missing = JSON.parse((await get('/api/assess', json({ text, offerCode: 'OT-ABCDEF123456-ZZZZZZ' }))).text);
   assert.equal(missing.verification.result, 'not-found');
   assert.ok(!missing.signals.some((signal) => signal.id === 'verified'));
@@ -381,4 +384,33 @@ test('scripts and styles revalidate while fonts and images stay cached', async (
     assert.equal(response.headers.get('cache-control'), 'no-cache', asset);
   }
   assert.match((await get('/favicon.svg')).headers.get('cache-control'), /max-age=3600/);
+});
+
+test('Ask OfferTrust answers with built-in rules using the caller\'s own context', async (t) => {
+  const get = await harness(t);
+  const session = JSON.parse((await get('/api/session')).text);
+  assert.equal(session.assistantModel, false);
+  const verify = JSON.parse((await get('/api/assistant', json({ messages: [{ role: 'user', content: 'Is ' + session.sampleCode + ' genuine?' }] }))).text);
+  assert.equal(verify.source, 'rules');
+  assert.equal(verify.toolCalls[0].name, 'verify_offer');
+  assert.ok(verify.actions.some((action) => action.href.startsWith('/verify?code=')));
+
+  const anonymous = JSON.parse((await get('/api/assistant', json({ messages: [{ role: 'user', content: 'Summarise my offers please' }] }))).text);
+  assert.match(anonymous.reply, /Sign in/);
+  const cookie = await demoCookie(get);
+  const recruiter = JSON.parse((await get('/api/assistant', json({ messages: [{ role: 'user', content: 'Summarise my offers please' }] }, cookie))).text);
+  assert.match(recruiter.reply, /4 offers/);
+  assert.equal((await get('/api/assistant', json({ messages: [] }))).status, 422);
+});
+
+test('Ask OfferTrust uses the model when configured and falls back to rules when it fails', async (t) => {
+  const assistant = async (conversation, tools) => ({ reply: 'Model answer', calls: [{ name: 'verify_offer', input: {}, result: await tools.verify_offer({ code: 'OT-SAMPLE-D4A2194F7BC2D0' }) }], model: 'test-model' });
+  const base = await appWith(t, { assistant });
+  const ok = await (await fetch(base + '/api/assistant', json({ messages: [{ role: 'user', content: 'Hi' }] }))).json();
+  assert.equal(ok.source, 'model');
+  assert.equal(ok.toolCalls[0].summary, 'Northline Studio: verified');
+  const broken = await appWith(t, { assistant: async () => { throw new Error('down'); } });
+  const fallback = await (await fetch(broken + '/api/assistant', json({ messages: [{ role: 'user', content: 'hello' }] }))).json();
+  assert.equal(fallback.source, 'rules');
+  assert.match(fallback.notice, /built-in rules/);
 });

@@ -88,3 +88,31 @@ test('exposes rules with the documented shape', () => {
     if (rule.severity === 'good') assert.ok(rule.weight < 0);
   }
 });
+
+test('a verified code from a different employer is a high-risk signal', () => {
+  const text = 'Congratulations on your selection for the analyst role. Please confirm your joining date with HR this week.';
+  const result = assessOffer({ text, employer: 'Atlas Works', verified: true, verifiedOffer: { company: 'Northline Studio', demo: false } });
+  assert.ok(result.signals.some((signal) => signal.id === 'code_mismatch'));
+  assert.ok(!result.signals.some((signal) => signal.id === 'verified'));
+  const domain = assessOffer({ text, sender: 'hr@atlas-works.example', verified: true, verifiedOffer: { company: 'Northline Studio', demo: false } });
+  assert.ok(domain.signals.some((signal) => signal.id === 'code_mismatch'));
+  const matching = assessOffer({ text, employer: 'Northline Studio', verified: true, verifiedOffer: { company: 'Northline Studio Pvt Ltd', demo: false } });
+  assert.ok(matching.signals.some((signal) => signal.id === 'verified' && signal.weight === -40));
+});
+
+test('a verified code only slightly lowers risk when the message still asks for money', () => {
+  const text = 'You are selected. Pay a refundable registration fee of Rs 2500 before joining. Contact HR on WhatsApp.';
+  const unverified = assessOffer({ text });
+  const verified = assessOffer({ text, verified: true, verifiedOffer: { company: 'Northline Studio', demo: false } });
+  const credit = verified.signals.find((signal) => signal.id === 'verified');
+  assert.equal(credit.weight, -10);
+  assert.equal(unverified.score - verified.score, 10);
+  assert.notEqual(verified.level, 'low');
+});
+
+test('demo records never count as verification', () => {
+  const text = 'Thank you for interviewing with us. Please find the official offer letter attached for the designer role.';
+  const result = assessOffer({ text, verified: true, verifiedOffer: { company: 'Northline Studio', demo: true } });
+  assert.ok(result.signals.some((signal) => signal.id === 'demo_code'));
+  assert.ok(!result.signals.some((signal) => signal.id === 'verified'));
+});

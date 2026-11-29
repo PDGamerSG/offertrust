@@ -19,10 +19,11 @@ export function registerToolRoutes(api, {
     return reputationSignal(reputation(lists, keys));
   }
 
-  async function assessWithReports(actor, input, offerCode, verified = false) {
+  async function assessWithReports(actor, input, offerCode, receipt = null) {
+    const verified = receipt?.result === 'verified';
     let assessment;
     try {
-      assessment = assessOffer({ ...input, verified });
+      assessment = assessOffer({ ...input, verified, verifiedOffer: verified ? { company: receipt.company, demo: receipt.demo === true } : null });
     } catch (error) {
       if (error.status === 422) fail(422, error.message);
       throw error;
@@ -92,7 +93,7 @@ export function registerToolRoutes(api, {
   });
 
   api.post('/assess', assessLimit, async (req, res) => {
-    const { offerCode, verified: ignored, ...input } = req.body ?? {};
+    const { offerCode, verified: ignored, verifiedOffer: alsoIgnored, ...input } = req.body ?? {};
     let receipt = null;
     if (offerCode !== undefined && offerCode !== null && offerCode !== '') {
       if (typeof offerCode !== 'string' || offerCode.length > 48) fail(422, 'Enter a valid offer code.');
@@ -101,7 +102,7 @@ export function registerToolRoutes(api, {
         throw error;
       });
     }
-    const assessment = await assessWithReports(req.actor, input, offerCode, receipt?.result === 'verified');
+    const assessment = await assessWithReports(req.actor, input, offerCode, receipt);
     res.json({
       ...assessment,
       verification: offerCode ? { code: String(offerCode).trim().toUpperCase(), result: receipt?.result ?? 'not-found' } : null,
@@ -176,4 +177,6 @@ export function registerToolRoutes(api, {
       throw error;
     }
   });
+
+  return { assessWithReports };
 }

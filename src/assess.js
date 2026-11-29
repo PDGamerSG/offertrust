@@ -43,6 +43,9 @@ function validate(input) {
     employer: optionalString(input, 'employer'),
     salary: typeof salary === 'number' ? salary : null,
     verified: verified === true,
+    verifiedOffer: verified === true && input.verifiedOffer && typeof input.verifiedOffer === 'object'
+      ? { company: typeof input.verifiedOffer.company === 'string' ? input.verifiedOffer.company : '', demo: input.verifiedOffer.demo === true }
+      : null,
   };
 }
 
@@ -55,6 +58,20 @@ export function domainOf(value) {
   if (email) return email[1].toLowerCase();
   const url = value.match(/\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b/i);
   return url ? url[1].toLowerCase() : '';
+}
+
+function namesMatch(left, right) {
+  const a = employerTokens(left);
+  const b = new Set(employerTokens(right));
+  return a.length > 0 && a.some((token) => b.has(token));
+}
+
+function codeBelongsElsewhere(ctx) {
+  const company = ctx.verifiedOffer?.company;
+  if (!company) return null;
+  if (ctx.employer && !namesMatch(ctx.employer, company)) return `Code is for ${company}, message names ${ctx.employer}`.slice(0, 80);
+  if (ctx.senderDomain && !ctx.freemail && !domainMatchesEmployer(ctx.senderDomain, company)) return `Code is for ${company}, sender is ${ctx.senderDomain}`.slice(0, 80);
+  return null;
 }
 
 function employerTokens(employer) {
@@ -165,8 +182,16 @@ export const RULES = [
     test: (ctx) => snippet(ctx.all, /\b(?:bit\.ly|tinyurl\.com|goo\.gl|cutt\.ly|rb\.gy|is\.gd|t\.ly|shorturl\.at|tiny\.cc|ow\.ly)\/\S*/i),
   },
   {
+    id: 'code_mismatch', label: 'Offer code belongs to a different employer', severity: 'high', weight: 35,
+    test: (ctx) => codeBelongsElsewhere(ctx),
+  },
+  {
+    id: 'demo_code', label: 'Offer code is a demo record, not a real offer', severity: 'high', weight: 30,
+    test: (ctx) => (ctx.verifiedOffer?.demo ? 'Fictional record from the OfferTrust demo' : null),
+  },
+  {
     id: 'verified', label: 'Offer code verified on OfferTrust', severity: 'good', weight: -40,
-    test: (ctx) => (ctx.verified ? 'Verified offer code' : null),
+    test: (ctx) => (ctx.verified && !ctx.verifiedOffer?.demo && !codeBelongsElsewhere(ctx) ? 'Verified offer code' : null),
   },
   {
     id: 'corporate_domain', label: 'Sender uses the employer\'s own domain', severity: 'good', weight: -15,
@@ -193,6 +218,8 @@ const ADVICE = {
   poor_formatting: 'Treat sloppy, shouty messages with extra caution and verify the sender independently.',
   confidential: 'Talk it over with someone you trust. Scammers ask for secrecy to stop you checking.',
   url_shortener: 'Do not open shortened links. Type the company website address yourself.',
+  code_mismatch: 'The offer code belongs to another company. Scammers reuse real codes, so ask the employer for its own code and verify it.',
+  demo_code: 'This code is a fictional demo record. A real employer sends a code that names it on the receipt.',
   community_reports: 'Other candidates have reported this sender. Stop contact and report it to the job site and your national cybercrime portal.',
 };
 const FALLBACK_ADVICE = [
@@ -237,12 +264,21 @@ export function withExtraSignals(assessment, extra = []) {
   return { ...assessment, score, level, verdict: verdictFor(level, risks), signals, advice: adviceFor(signals) };
 }
 
+// A verified code proves the offer record exists, not that this message is safe. When the message still makes
+// high-risk requests (fees, ID details), the code earns only a small reduction.
+function weighVerification(signals) {
+  if (!signals.some((signal) => signal.severity === 'high')) return signals;
+  return signals.map((signal) => (signal.id === 'verified'
+    ? { ...signal, weight: -10, evidence: 'Verified code, but high-risk requests remain' }
+    : signal));
+}
+
 export function assessOffer(input) {
   const ctx = buildContext(validate(input));
-  const signals = RULES.flatMap((rule) => {
+  const signals = weighVerification(RULES.flatMap((rule) => {
     const evidence = rule.test(ctx);
     return evidence ? [{ id: rule.id, label: rule.label, severity: rule.severity, weight: rule.weight, evidence: String(evidence).slice(0, 80) }] : [];
-  }).sort((a, b) => b.weight - a.weight);
+  })).sort((a, b) => b.weight - a.weight);
   const raw = signals.reduce((sum, signal) => sum + signal.weight, 0);
   const score = Math.round(Math.min(100, Math.max(0, raw)));
   const level = levelFor(score);
