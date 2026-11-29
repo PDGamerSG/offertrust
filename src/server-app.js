@@ -15,12 +15,13 @@ import { compareOffers } from './compare.js';
 import { deadlineEvent } from './calendar.js';
 import { auditReport } from './audit.js';
 import { verificationBadge, verificationQr } from './badge.js';
+import { LOCATIONS, benchmarkOffer } from './benchmark.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
 const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
-const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare'];
+const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare', '/benchmark'];
 
 const assets = ['app.js', 'styles.css', 'features.css', 'landing.js', 'landing.css'];
 
@@ -491,6 +492,19 @@ export function createApp({
     }
     res.set('Content-Disposition', 'attachment; filename="' + receipt.code + '-deadline.ics"')
       .type('text/calendar; charset=utf-8').send(body);
+  });
+
+  api.get('/benchmark/locations', (req, res) => {
+    res.json({ locations: LOCATIONS.map(({ id, label, currency }) => ({ id, label, currency })) });
+  });
+
+  api.post('/benchmark', assessLimit, (req, res) => {
+    try {
+      res.json(benchmarkOffer(req.body ?? {}));
+    } catch (error) {
+      if (error.status === 422) fail(422, error.message);
+      throw error;
+    }
   });
 
   api.post('/compare', assessLimit, async (req, res) => {

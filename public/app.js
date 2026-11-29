@@ -33,6 +33,7 @@ const icons = {
   chart: '<path d="M4 20V4m0 16h16"/><path d="m8 15 4-4 3 3 5-6"/>',
   radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18 6"/>',
   scale: '<path d="M12 3v18M5 7h14M7 7l-3 7a3.5 3.5 0 0 0 6 0Zm10 0-3 7a3.5 3.5 0 0 0 6 0ZM8 21h8"/>',
+  coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7M3 11v4c0 1.7 2.7 3 6 3 1 0 2-.1 2.8-.4"/><circle cx="17" cy="16" r="4"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
   print: '<path d="M7 8V3h10v5M7 17H4V9h16v8h-3m-10-3h10v7H7z"/>',
 };
@@ -120,7 +121,7 @@ function shell(path, content) {
   const offers = path === '/app' || path.startsWith('/offers');
   const candidate = path === '/candidate' || path === '/offer';
   const review = path === '/review';
-  const label = path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
+  const label = path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
     <div class="layout">
       <aside class="sidebar">
@@ -143,6 +144,7 @@ function shell(path, content) {
             <p>Assistant</p>
             ${navLink('/check', 'Scam check', 'radar', path === '/check')}
             ${navLink('/compare', 'Compare offers', 'scale', path === '/compare')}
+            ${navLink('/benchmark', 'Pay check', 'coins', path === '/benchmark')}
             ${(!actor || actor.role === 'recruiter') && navLink('/insights', 'Hiring insights', 'chart', path === '/insights')}
           </div>
         </nav>
@@ -341,6 +343,76 @@ function comparisonView(result) {
   </section>`;
 }
 
+const benchmarkCurrencies = ['INR', 'USD', 'GBP', 'EUR', 'SGD', 'AED'];
+
+function benchmarkPage(prefill = {}, locations = []) {
+  return html`
+    ${pageHeading('Pay check', 'See where an offer sits against typical pay for the role, city, and experience. The ranges are illustrative, not live market data.')}
+    <div class="check-grid">
+      <form class="panel form-panel" data-form="benchmark">
+        <label>Job title <input name="title" required minlength="2" maxlength="120" value="${prefill.title}" placeholder="Senior Product Designer"></label>
+        <div class="form-grid">
+          <label>Location <input name="location" maxlength="120" list="benchmark-locations" value="${prefill.location}" placeholder="Bengaluru"></label>
+          <label>Years of experience <input name="experienceYears" type="number" min="0" max="40" step="1" value="${prefill.experienceYears ?? 3}"></label>
+          <label>Annual pay <input name="annualPay" type="number" min="0" step="any" required value="${prefill.annualPay}" placeholder="1200000"></label>
+          <label>Currency <select name="currency">${benchmarkCurrencies.map((code) => html`<option ${code === (prefill.currency || 'INR') ? new Markup('selected') : ''}>${code}</option>`)}</select></label>
+        </div>
+        <datalist id="benchmark-locations">${locations.map((location) => html`<option value="${location.label}"></option>`)}</datalist>
+        <p class="form-error" role="alert" hidden></p>
+        <div class="form-actions"><button class="button primary" type="submit">${icon('coins', 18)} Check pay</button></div>
+      </form>
+      <div id="benchmark-result" aria-live="polite">
+        <section class="panel assessment-empty">${icon('coins', 26)}<h2>Your pay check appears here</h2><p>Use it before you accept or negotiate. Unusually high pay for simple work is also a common scam signal.</p></section>
+      </div>
+    </div>`;
+}
+
+function money2(amount, currency) {
+  return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount);
+}
+
+const positionLabels = {
+  'well-below': 'Well below range', below: 'Below range', within: 'Within range', above: 'Above range', 'well-above': 'Far above range', unknown: 'Not comparable',
+};
+
+function benchmarkView(result, pay) {
+  const { band } = result;
+  const max = Math.max(band.p75 * 1.7, pay * 1.05);
+  const at = (value) => Math.round(Math.min(100, (value / max) * 100));
+  return html`<section class="panel assessment benchmark ${result.position}" aria-labelledby="benchmark-title">
+    <div class="assessment-head">
+      <div class="risk-score">${result.percentile === null ? html`<strong>—</strong>` : html`<strong>${result.percentile}</strong><span>${ordinal(result.percentile)} percentile</span>`}</div>
+      <div><span class="position-chip ${result.position}">${positionLabels[result.position]}</span><h2 id="benchmark-title">${result.verdict}</h2></div>
+    </div>
+    <div class="band-scale" role="img" aria-label="Typical range ${money2(band.p25, band.currency)} to ${money2(band.p75, band.currency)}, midpoint ${money2(band.p50, band.currency)}${result.currencyMismatch ? '' : ', your offer ' + money2(pay, band.currency)}">
+      <span class="band-range" data-left="${at(band.p25)}" data-width="${at(band.p75) - at(band.p25)}"></span>
+      <span class="band-mid" data-left="${at(band.p50)}"></span>
+      ${!result.currencyMismatch && html`<span class="band-you" data-left="${at(pay)}"><b>You</b></span>`}
+    </div>
+    <dl class="band-figures">
+      <div><dt>Lower typical</dt><dd>${money2(band.p25, band.currency)}</dd></div>
+      <div><dt>Midpoint</dt><dd>${money2(band.p50, band.currency)}</dd></div>
+      <div><dt>Upper typical</dt><dd>${money2(band.p75, band.currency)}</dd></div>
+    </dl>
+    <p class="band-context">${result.roleFamily ? result.roleFamily.label : 'General role'} · ${result.location.label}</p>
+    <div><h3>What to do next</h3><ol class="advice">${result.tips.map((tip) => html`<li>${tip}</li>`)}</ol></div>
+    <p class="advisor-note">${result.disclaimer}</p>
+  </section>`;
+}
+
+function ordinal(value) {
+  const tens = value % 100;
+  if (tens >= 11 && tens <= 13) return 'th';
+  return ({ 1: 'st', 2: 'nd', 3: 'rd' })[value % 10] ?? 'th';
+}
+
+function placeBand(root) {
+  for (const element of root.querySelectorAll('[data-left]')) {
+    element.style.left = element.dataset.left + '%';
+    if (element.dataset.width) element.style.width = element.dataset.width + '%';
+  }
+}
+
 function checkPage(prefill = {}) {
   return html`
     ${pageHeading('Scam check', 'Paste an offer message or letter. The checker looks for known fraud patterns and tells you what to do next. Nothing is stored.')}
@@ -502,7 +574,8 @@ function offerDetail(offer, invite, audit) {
           <div><dt>Reply deadline</dt><dd>${date(offer.expiresOn)} <span>23:59 UTC</span></dd></div>
         </dl>
         ${offer.notes && html`<div class="offer-notes"><h3>Offer notes</h3><p>${offer.notes}</p></div>`}
-        ${!isDraft && html`<div class="terms-bottom"><a class="text-link" data-link href="${verificationUrl}">${icon('shield', 18)} Check public receipt</a><button class="button ghost compact" type="button" data-action="print">${icon('print', 17)} Print offer</button></div>`}
+        ${!isDraft && html`<div class="terms-bottom"><a class="text-link" data-link href="${verificationUrl}">${icon('shield', 18)} Check public receipt</a>
+          <a class="text-link" data-link href="/benchmark?${new URLSearchParams({ title: offer.title, location: offer.location, annualPay: String(offer.amount), currency: offer.currency })}">${icon('coins', 18)} Check pay against typical range</a><button class="button ghost compact" type="button" data-action="print">${icon('print', 17)} Print offer</button></div>`}
       </section>
       <div class="detail-aside">
         ${!candidate && invite && html`<section class="panel sharing-panel"><h2>Share this offer</h2><p>Send the private link only to the intended candidate. Anyone with it can open the offer and respond.</p>
@@ -758,6 +831,12 @@ async function route({ focus = true } = {}) {
       content = checkPage({ offerCode: (new URLSearchParams(location.search).get('code') || '').slice(0, 48) });
     } else if (path === '/compare') {
       content = comparePage();
+    } else if (path === '/benchmark') {
+      const query = new URLSearchParams(location.search);
+      const prefill = Object.fromEntries(['title', 'location', 'annualPay', 'currency', 'experienceYears']
+        .map((key) => [key, (query.get(key) || '').slice(0, 120) || undefined]));
+      const { locations } = await api('/benchmark/locations').catch(() => ({ locations: [] }));
+      content = benchmarkPage(prefill, locations);
     } else if (path === '/insights') {
       if (!state.actor && state.demoEnabled) await setRole('recruiter');
       content = state.actor?.role === 'recruiter' ? insightsPage((await api('/insights')).insights) : accessPage('Recruiter access');
@@ -965,7 +1044,17 @@ app.addEventListener('submit', async (event) => {
   const body = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   try {
-    if (kind === 'batch') {
+    if (kind === 'benchmark') {
+      const payload = { title: body.title, annualPay: Number(body.annualPay), currency: body.currency };
+      if (body.location?.trim()) payload.location = body.location.trim();
+      if (body.experienceYears !== '') payload.experienceYears = Number(body.experienceYears);
+      const result = await api('/benchmark', 'POST', payload);
+      const target = document.querySelector('#benchmark-result');
+      render(target, benchmarkView(result, payload.annualPay));
+      placeBand(target);
+      target.querySelector('h2')?.setAttribute('tabindex', '-1');
+      target.querySelector('h2')?.focus();
+    } else if (kind === 'batch') {
       const codes = String(body.codes || '').split(/[\s,;]+/).map((code) => code.trim()).filter(Boolean);
       const data = await api('/verify/batch', 'POST', { codes });
       state.lastBatch = data;

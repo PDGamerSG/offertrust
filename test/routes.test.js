@@ -263,3 +263,17 @@ test('pages reference assets with a content hash version', async (t) => {
     assert.match(html, /\?v=[a-f0-9]{12}"/, page);
   }
 });
+
+test('the pay check places an offer in an illustrative band', async (t) => {
+  const get = await harness(t);
+  const locations = JSON.parse((await get('/api/benchmark/locations')).text).locations;
+  assert.ok(locations.some((location) => location.id === 'bengaluru'));
+  const result = await get('/api/benchmark', json({ title: 'Senior Product Designer', location: 'Bangalore', annualPay: 1_300_000, experienceYears: 4 }));
+  assert.equal(result.status, 200);
+  const body = JSON.parse(result.text);
+  assert.equal(body.roleFamily.id, 'design');
+  assert.equal(body.location.id, 'bengaluru');
+  assert.ok(['below', 'within', 'above'].includes(body.position));
+  assert.match(body.disclaimer, /Illustrative/);
+  assert.equal((await get('/api/benchmark', json({ title: 'Designer', annualPay: -1 }))).status, 422);
+});
