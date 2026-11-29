@@ -76,7 +76,8 @@ export function createFirestoreStore(database) {
 
 export function createBlobStore({ get, put, BlobPreconditionFailedError }) {
   const pathFor = (workspace) => 'workspaces/' + workspace + '.json';
-  const options = { access: 'private', useCache: false };
+  // Compressed responses use weak ETags that Blob's conditional write rejects.
+  const options = { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } };
 
   async function snapshot(workspace) {
     const result = await get(pathFor(workspace), options);

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { createApp } from '../src/server-app.js';
-import { createStore } from '../src/store.js';
+import { createBlobStore, createStore } from '../src/store.js';
 
 const secret = 'a-test-secret-at-least-thirty-two-characters';
 const email = 'operator@example.com';
@@ -187,4 +187,32 @@ test('web routes use a restrictive content policy and expose a health probe', as
   assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
   assert.match(await page.text(), /OfferTrust/);
   assert.equal((await fetch(h.base + '/healthz')).status, 200);
+});
+
+test('blob updates preserve strong ETags and retry competing writes', async () => {
+  class PreconditionFailed extends Error {}
+  let version = 0;
+  let contents;
+  const storage = createBlobStore({
+    BlobPreconditionFailedError: PreconditionFailed,
+    async get(_path, { headers }) {
+      if (!contents) return null;
+      const etag = '"' + version + '"';
+      return {
+        blob: { etag: headers?.['accept-encoding'] === 'identity' ? etag : 'W/' + etag },
+        stream: new Response(contents).body,
+      };
+    },
+    async put(_path, body, options) {
+      if (contents && options.ifMatch !== '"' + version + '"') throw new PreconditionFailed();
+      version += 1;
+      contents = body;
+    },
+  });
+  await storage.change('PUBLIC', (state) => { state.members.count = 0; });
+  await Promise.all([
+    storage.change('PUBLIC', (state) => { state.members.count += 1; }),
+    storage.change('PUBLIC', (state) => { state.members.count += 1; }),
+  ]);
+  assert.equal((await storage.read('PUBLIC')).members.count, 2);
 });
