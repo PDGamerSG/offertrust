@@ -9,7 +9,7 @@ import {
   emailField, emailId, equal, fail, fingerprint, hashPassword, inviteFor, parseTerms, publicMember,
   publicReceipt, randomId, roles, sampleReceipt, seedDemo, sign, textField,
 } from './domain.js';
-import { assessOffer } from './assess.js';
+import { assessOffer, senderOf, withExtraSignals } from './assess.js';
 import { offerInsights } from './insights.js';
 import { compareOffers } from './compare.js';
 import { deadlineEvent } from './calendar.js';
@@ -17,6 +17,9 @@ import { auditReport } from './audit.js';
 import { verificationBadge, verificationQr } from './badge.js';
 import { LOCATIONS, benchmarkOffer } from './benchmark.js';
 import { ASKS, templateDraft, validateNegotiation } from './negotiate.js';
+import {
+  CHANNELS, REASONS, addReport, buildReport, demoReports, publicReport, reportKeys, reputation, reputationSignal, reviewReport,
+} from './reports.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
@@ -111,6 +114,7 @@ export function createApp({
   const verifyLimit = limited(120, 5 * 60 * 1000);
   const assessLimit = limited(60, 5 * 60 * 1000);
   const adviseLimit = limited(10, 5 * 60 * 1000);
+  const reportLimit = limited(10, 15 * 60 * 1000);
   const cookie = { httpOnly: true, sameSite: 'lax', secure, path: '/' };
   const configuredAdmin = adminEmail.trim().toLowerCase();
   const adminReady = configuredAdmin && adminPassword.length >= 12;
@@ -167,7 +171,10 @@ export function createApp({
     if (!roles.includes(role)) fail(422, 'Pick a demo role.');
     const workspace = req.actor?.playground ? req.actor.workspace : randomId(6);
     if (!req.actor?.playground) {
-      await store.change(workspace, (state) => seedDemo(state, workspace, secret, clock()));
+      await store.change(workspace, (state) => {
+        seedDemo(state, workspace, secret, clock());
+        for (const report of demoReports(clock())) addReport(state, report);
+      });
     }
     const actor = { role, id: 'demo', workspace, playground: true };
     setSession(res, actor);
@@ -283,16 +290,75 @@ export function createApp({
       .send([columns.join(','), ...rows].join('\r\n') + '\r\n');
   });
 
-  api.post('/advise', adviseLimit, async (req, res) => {
-    if (!advisor) fail(503, 'The offer advisor is not configured on this server.');
-    const { text } = req.body ?? {};
+  async function communitySignal(actor, input, offerCode) {
+    const keys = reportKeys({ ...senderOf(input), offerCode });
+    if (keys.length === 0) return null;
+    const workspaces = [LIVE, ...(actor?.playground ? [actor.workspace] : [])];
+    const lists = await Promise.all(workspaces.map(async (workspace) => (await store.read(workspace)).reports));
+    return reputationSignal(reputation(lists, keys));
+  }
+
+  async function assessWithReports(actor, input, offerCode, verified = false) {
     let assessment;
     try {
-      assessment = assessOffer({ text, sender: req.body?.sender, employer: req.body?.employer });
+      assessment = assessOffer({ ...input, verified });
     } catch (error) {
       if (error.status === 422) fail(422, error.message);
       throw error;
     }
+    const signal = await communitySignal(actor, input, offerCode);
+    return signal ? withExtraSignals(assessment, [signal]) : assessment;
+  }
+
+  api.get('/reports/options', (req, res) => {
+    res.json({
+      channels: Object.entries(CHANNELS).map(([id, label]) => ({ id, label })),
+      reasons: Object.entries(REASONS).map(([id, label]) => ({ id, label })),
+    });
+  });
+
+  api.post('/reports', reportLimit, async (req, res) => {
+    const playground = Boolean(req.actor?.playground);
+    let report;
+    try {
+      report = buildReport(req.body ?? {}, { now: clock(), source: playground ? 'demo' : 'public' });
+    } catch (error) {
+      if (error.status === 422) fail(422, error.message);
+      throw error;
+    }
+    await store.change(playground ? req.actor.workspace : LIVE, (state) => addReport(state, report));
+    res.status(201).json({ report: publicReport(report) });
+  });
+
+  api.get('/reports', async (req, res) => {
+    const actor = requireRole(req, 'admin');
+    const reports = Object.values((await store.read(actor.workspace)).reports ?? {});
+    const counts = reports.reduce((all, report) => ({ ...all, [report.key]: (all[report.key] ?? 0) + (report.status === 'dismissed' ? 0 : 1) }), {});
+    res.json({
+      reports: reports.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((report) => ({ ...publicReport(report), matching: counts[report.key] ?? 0 })),
+    });
+  });
+
+  api.post('/reports/:id/review', async (req, res) => {
+    const actor = requireRole(req, 'admin');
+    const id = typeof req.params.id === 'string' && /^[a-f0-9]{12}$/.test(req.params.id) ? req.params.id : fail(404, 'Report not found.');
+    const report = await store.change(actor.workspace, (state) => {
+      try {
+        return reviewReport(state, id, req.body?.decision, clock());
+      } catch (error) {
+        if (error.status === 422) fail(422, error.message);
+        throw error;
+      }
+    });
+    if (!report) fail(404, 'Report not found.');
+    res.json({ report: publicReport(report) });
+  });
+
+  api.post('/advise', adviseLimit, async (req, res) => {
+    if (!advisor) fail(503, 'The offer advisor is not configured on this server.');
+    const { text } = req.body ?? {};
+    const assessment = await assessWithReports(req.actor, { text, sender: req.body?.sender, employer: req.body?.employer });
     let advice;
     try {
       advice = await advisor({ text: text.trim(), assessment });
@@ -314,13 +380,7 @@ export function createApp({
         throw error;
       });
     }
-    let assessment;
-    try {
-      assessment = assessOffer({ ...input, verified: receipt?.result === 'verified' });
-    } catch (error) {
-      if (error.status === 422) fail(422, error.message);
-      throw error;
-    }
+    const assessment = await assessWithReports(req.actor, input, offerCode, receipt?.result === 'verified');
     res.json({
       ...assessment,
       verification: offerCode ? { code: String(offerCode).trim().toUpperCase(), result: receipt?.result ?? 'not-found' } : null,

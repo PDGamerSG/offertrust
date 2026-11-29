@@ -316,3 +316,31 @@ test('the negotiation coach uses the model when configured and recovers from its
   assert.equal(fallback.source, 'template');
   assert.match(fallback.notice, /template/);
 });
+
+test('community reports flag a sender in the scam check and admins can review them', async (t) => {
+  const get = await harness(t);
+  const options = JSON.parse((await get('/api/reports/options')).text);
+  assert.ok(options.channels.length > 3 && options.reasons.length > 3);
+  const cookie = await demoCookie(get, 'admin');
+  const headers = { Cookie: cookie };
+  const message = { text: 'Hello, we would like to offer you the analyst role. Please reply to confirm your interest.', sender: 'hr.recruit.team@gmail.com' };
+  const flagged = JSON.parse((await get('/api/assess', { ...json(message, cookie) })).text);
+  assert.ok(flagged.signals.some((signal) => signal.id === 'community_reports'), 'seeded demo reports flag the sender');
+
+  const anonymous = JSON.parse((await get('/api/assess', json(message))).text);
+  assert.ok(!anonymous.signals.some((signal) => signal.id === 'community_reports'), 'demo reports stay in the demo workspace');
+
+  const created = await get('/api/reports', json({ sender: 'careers@brand-new-scam.example', reason: 'fake-company', channel: 'email' }, cookie));
+  assert.equal(created.status, 201);
+  const { report } = JSON.parse(created.text);
+  assert.equal(report.key, undefined);
+  assert.equal((await get('/api/reports')).status, 401);
+  const queue = JSON.parse((await get('/api/reports', { headers })).text).reports;
+  assert.ok(queue.some((item) => item.id === report.id));
+  const reviewed = await get('/api/reports/' + report.id + '/review', json({ decision: 'confirm' }, cookie));
+  assert.equal(JSON.parse(reviewed.text).report.status, 'confirmed');
+  const confirmed = JSON.parse((await get('/api/assess', json({ ...message, sender: 'jobs@brand-new-scam.example' }, cookie))).text);
+  assert.ok(confirmed.signals.some((signal) => signal.id === 'community_reports' && signal.weight === 40));
+  assert.equal((await get('/api/reports/ffffffffffff/review', json({ decision: 'confirm' }, cookie))).status, 404);
+  assert.equal((await get('/api/reports', json({ sender: 'nobody' }))).status, 422);
+});

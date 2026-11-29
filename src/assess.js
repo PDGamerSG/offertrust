@@ -46,7 +46,11 @@ function validate(input) {
   };
 }
 
-function domainOf(value) {
+export function isFreemail(domain) {
+  return FREEMAIL.has(domain);
+}
+
+export function domainOf(value) {
   const email = value.match(/@([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i);
   if (email) return email[1].toLowerCase();
   const url = value.match(/\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b/i);
@@ -189,6 +193,7 @@ const ADVICE = {
   poor_formatting: 'Treat sloppy, shouty messages with extra caution and verify the sender independently.',
   confidential: 'Talk it over with someone you trust. Scammers ask for secrecy to stop you checking.',
   url_shortener: 'Do not open shortened links. Type the company website address yourself.',
+  community_reports: 'Other candidates have reported this sender. Stop contact and report it to the job site and your national cybercrime portal.',
 };
 const FALLBACK_ADVICE = [
   'Ask the employer for an OfferTrust verification code and check it before accepting.',
@@ -213,6 +218,23 @@ function adviceFor(signals) {
   const tips = signals.filter((signal) => ADVICE[signal.id]).map((signal) => ADVICE[signal.id]);
   for (const tip of FALLBACK_ADVICE) if (tips.length < 2) tips.push(tip);
   return [...new Set(tips)].slice(0, 5);
+}
+
+export function senderOf(input) {
+  const text = typeof input?.text === 'string' ? input.text : '';
+  const sender = typeof input?.sender === 'string' ? input.sender : '';
+  const address = (sender.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/) ?? text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/))?.[0]?.toLowerCase() ?? '';
+  const domain = domainOf(sender) || domainOf(address);
+  return { address, domain, freemail: FREEMAIL.has(domain) };
+}
+
+export function withExtraSignals(assessment, extra = []) {
+  if (extra.length === 0) return assessment;
+  const signals = [...assessment.signals, ...extra].sort((a, b) => b.weight - a.weight);
+  const score = Math.round(Math.min(100, Math.max(0, signals.reduce((sum, signal) => sum + signal.weight, 0))));
+  const level = levelFor(score);
+  const risks = signals.filter((signal) => signal.severity !== 'good').length;
+  return { ...assessment, score, level, verdict: verdictFor(level, risks), signals, advice: adviceFor(signals) };
 }
 
 export function assessOffer(input) {

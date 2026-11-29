@@ -33,6 +33,7 @@ const icons = {
   chart: '<path d="M4 20V4m0 16h16"/><path d="m8 15 4-4 3 3 5-6"/>',
   radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18 6"/>',
   scale: '<path d="M12 3v18M5 7h14M7 7l-3 7a3.5 3.5 0 0 0 6 0Zm10 0-3 7a3.5 3.5 0 0 0 6 0ZM8 21h8"/>',
+  flag: '<path d="M5 21V4m0 0h11l-1.5 4L16 12H5"/>',
   message: '<path d="M4 5h16v11H8l-4 4Z"/><path d="M8 9h8M8 12h5"/>',
   coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7M3 11v4c0 1.7 2.7 3 6 3 1 0 2-.1 2.8-.4"/><circle cx="17" cy="16" r="4"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
@@ -259,6 +260,17 @@ const scamExample = {
   sender: 'hr.recruit.team@gmail.com', employer: 'Northwind Labs', salary: '',
 };
 
+function suggestedReason(result) {
+  const ids = result.signals.map((signal) => signal.id);
+  if (ids.includes('upfront_fee') || ids.includes('untraceable_payment')) return 'upfront-fee';
+  if (ids.includes('sensitive_data')) return 'identity-documents';
+  if (ids.includes('chat_only')) return 'chat-only';
+  if (ids.includes('unrealistic_pay')) return 'unrealistic-pay';
+  if (ids.includes('urgency')) return 'pressure';
+  if (ids.includes('domain_mismatch') || ids.includes('freemail_sender')) return 'fake-company';
+  return 'other';
+}
+
 function assessmentView(result) {
   const tone = { high: 'High risk', medium: 'Medium risk', low: 'Low risk' }[result.level] ?? result.level;
   return html`<section class="panel assessment ${result.level}" aria-labelledby="assessment-title">
@@ -279,6 +291,18 @@ function assessmentView(result) {
       </div>
       <div><h3>What to do next</h3><ol class="advice">${(result.advice ?? []).map((line) => html`<li>${line}</li>`)}</ol></div>
     </div>
+    <details class="report-box"><summary>${icon('flag', 16)} Report this sender to protect other candidates</summary>
+      <form data-form="report" class="report-form">
+        <label>Sender email, website, or offer code <input name="subject" maxlength="200" required value="${state.lastAssess?.sender || state.lastAssess?.offerCode || ''}" placeholder="hr.team@example.com"></label>
+        <div class="form-grid">
+          <label>How they contacted you <select name="channel">${(state.reportOptions?.channels ?? []).map((item) => html`<option value="${item.id}">${item.label}</option>`)}</select></label>
+          <label>Reason <select name="reason">${(state.reportOptions?.reasons ?? []).map((item) => html`<option value="${item.id}" ${item.id === suggestedReason(result) ? new Markup('selected') : ''}>${item.label}</option>`)}</select></label>
+        </div>
+        <label>Short note (optional) <input name="note" maxlength="280" placeholder="What happened? Emails and phone numbers are removed."></label>
+        <p class="form-error" role="alert" hidden></p>
+        <div class="form-actions start"><button class="button secondary compact" type="submit">${icon('flag', 15)} Send report</button></div>
+      </form>
+    </details>
     ${state.advisorEnabled && html`<div class="advisor-box" id="advisor-box">
       <div><h3>Offer advisor</h3><p>Get a plain-English explanation and a ready-to-send reply that asks the recruiter for proof. Powered by Claude.</p></div>
       <button class="button secondary" type="button" data-action="advise">${icon('lab', 17)} Explain and draft a reply</button>
@@ -658,9 +682,31 @@ function candidateInbox(offers = []) {
     </section>`;
 }
 
-function reviewPage(recruiters) {
+const reportStatus = { open: 'Open', confirmed: 'Confirmed scam', dismissed: 'Dismissed' };
+
+function reportQueue(reports = []) {
+  const open = reports.filter((report) => report.status === 'open').length;
+  return html`<section class="panel report-queue" aria-labelledby="reports-title">
+    <div class="panel-head"><div><h2 id="reports-title">Scam reports</h2><p>${open} open. Confirmed senders raise the risk score for everyone who checks a message from them.</p></div></div>
+    ${reports.length === 0 ? html`<p class="muted-line">No reports yet.</p>` : html`<ul class="report-list">${reports.map((report) => html`<li class="report-item ${report.status}">
+      <div class="report-main">
+        <div class="report-top"><strong>${report.display}</strong><span class="report-status ${report.status}">${reportStatus[report.status]}</span>${report.matching > 1 && html`<span class="report-count">${report.matching} reports</span>`}</div>
+        <p>${report.reasonLabel} · via ${report.channelLabel} · <time datetime="${report.createdAt}">${date(report.createdAt)}</time></p>
+        ${report.note && html`<q>${report.note}</q>`}
+      </div>
+      <div class="report-actions">
+        ${report.status !== 'confirmed' && html`<button class="button compact danger-outline" type="button" data-action="report-review" data-id="${report.id}" data-decision="confirm">Confirm</button>`}
+        ${report.status !== 'dismissed' && html`<button class="button compact secondary" type="button" data-action="report-review" data-id="${report.id}" data-decision="dismiss">Dismiss</button>`}
+        ${report.status !== 'open' && html`<button class="button compact ghost" type="button" data-action="report-review" data-id="${report.id}" data-decision="reopen">Reopen</button>`}
+      </div>
+    </li>`)}</ul>`}
+  </section>`;
+}
+
+function reviewPage(recruiters, reports = []) {
   const ordered = [...recruiters].sort((left, right) => Number(right.status === 'pending') - Number(left.status === 'pending'));
-  return html`${pageHeading('Issuer review', 'Review employer evidence before allowing recruiters to issue offers.')}
+  return html`${pageHeading('Issuer review', 'Review employer evidence before allowing recruiters to issue offers, and triage scam reports.')}
+    ${reportQueue(reports)}
     ${!ordered.length ? html`<div class="panel">${empty('No issuer requests', 'New employer registrations appear here.', 'building')}</div>` : html`<div class="review-list">
       ${ordered.map((recruiter) => html`<article class="panel review-card"><div class="review-head">
         <span class="empty-icon">${icon('building', 22)}</span><div><h2>${recruiter.company}</h2><p>${recruiter.name} · ${recruiter.email}</p></div>${badge(recruiter.status)}</div>
@@ -879,7 +925,9 @@ async function route({ focus = true } = {}) {
         content = candidateInbox(offers);
       }
     } else if (path === '/review') {
-      content = state.actor?.role === 'admin' ? reviewPage((await api('/recruiters')).recruiters) : accessPage('Administrator access');
+      content = state.actor?.role === 'admin'
+        ? reviewPage(...await Promise.all([api('/recruiters').then((data) => data.recruiters), api('/reports').then((data) => data.reports)]))
+        : accessPage('Administrator access');
     } else if (path === '/app' || path === '/offers') {
       content = state.actor ? dashboard(...await Promise.all([
         api('/offers').then((data) => data.offers),
@@ -1004,6 +1052,14 @@ async function clickAction(control) {
     await setRole(role);
     return navigate(roleRoutes[role]);
   }
+  if (action === 'report-review') {
+    const { id, decision } = control.dataset;
+    if (decision === 'confirm' && !await confirmAction('Confirm scam report', 'Messages from this sender will show a high-risk warning in every scam check.')) return;
+    await api('/reports/' + id + '/review', 'POST', { decision });
+    await route({ focus: false });
+    notify(decision === 'confirm' ? 'Report confirmed.' : decision === 'dismiss' ? 'Report dismissed.' : 'Report reopened.');
+    return;
+  }
   if (action === 'batch-sample') {
     const field = document.querySelector('#batch-codes');
     field.value = [state.sampleCode, 'OT-ABCDEF123456-ABCDEF12345678'].join('\n');
@@ -1108,7 +1164,15 @@ app.addEventListener('submit', async (event) => {
   const body = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   try {
-    if (kind === 'negotiate') {
+    if (kind === 'report') {
+      const subject = body.subject.trim();
+      const payload = { channel: body.channel, reason: body.reason };
+      if (/^OT-/i.test(subject)) payload.offerCode = subject.toUpperCase();
+      else payload.sender = subject;
+      if (body.note?.trim()) payload.note = body.note.trim();
+      await api('/reports', 'POST', payload);
+      render(form.closest('.report-box'), html`<p class="verification-note ok" role="status">${icon('check', 15)} Thank you. Your report helps flag this sender for other candidates.</p>`);
+    } else if (kind === 'negotiate') {
       const data = new FormData(form);
       const offer = { title: body.title, company: body.company, annualPay: Number(body.annualPay), currency: body.currency };
       if (body.location?.trim()) offer.location = body.location.trim();
@@ -1168,8 +1232,12 @@ app.addEventListener('submit', async (event) => {
       for (const key of ['sender', 'employer']) if (body[key]?.trim()) payload[key] = body[key].trim();
       if (body.salary !== '') payload.salary = Number(body.salary);
       if (body.offerCode?.trim()) payload.offerCode = body.offerCode.trim().toUpperCase();
-      const result = await api('/assess', 'POST', payload);
+      const [result, options] = await Promise.all([
+        api('/assess', 'POST', payload),
+        state.reportOptions ? Promise.resolve(state.reportOptions) : api('/reports/options'),
+      ]);
       state.lastAssess = payload;
+      state.reportOptions = options;
       const target = document.querySelector('#assess-result');
       render(target, assessmentView(result));
       target.querySelector('h2')?.setAttribute('tabindex', '-1');
