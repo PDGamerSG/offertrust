@@ -25,3 +25,5 @@ services:
         value: operator@offertrust.example
       - key: ADMIN_PASSWORD
         generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false

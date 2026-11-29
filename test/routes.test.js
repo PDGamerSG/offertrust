@@ -152,3 +152,56 @@ test('the scam check verifies offer codes on the server instead of trusting the 
   assert.equal(missing.verification.result, 'not-found');
   assert.ok(!missing.signals.some((signal) => signal.id === 'verified'));
 });
+
+test('candidates can compare offers and codes are verified on the server', async (t) => {
+  const get = await harness(t);
+  const session = JSON.parse((await get('/api/session')).text);
+  const result = await get('/api/compare', json({
+    offers: [
+      { label: 'Northline', annualPay: 1800000, workMode: 'hybrid', offerCode: session.sampleCode, verified: false },
+      { label: 'Atlas', annualPay: 2000000, workMode: 'onsite', verified: true },
+    ],
+    priorities: { pay: 1, flexibility: 3, growth: 3, trust: 5, commute: 3 },
+  }));
+  assert.equal(result.status, 200);
+  const body = JSON.parse(result.text);
+  assert.equal(body.ranking.length, 2);
+  assert.equal(body.ranking[0].label, 'Northline');
+  assert.ok(body.warnings.some((line) => /Atlas/.test(line)));
+  assert.equal((await get('/api/compare', json({ offers: [{ label: 'Solo', annualPay: 1 }] }))).status, 422);
+});
+
+test('issued offers export a reply deadline calendar event', async (t) => {
+  const get = await harness(t);
+  const session = JSON.parse((await get('/api/session')).text);
+  const event = await get('/api/verify/' + session.sampleCode + '/calendar.ics');
+  assert.equal(event.status, 200);
+  assert.match(event.headers.get('content-type'), /text\/calendar/);
+  assert.match(event.text, /BEGIN:VCALENDAR\r\n/);
+  assert.match(event.text, /DTSTART;VALUE=DATE:\d{8}/);
+});
+
+test('the advisor reports when it is not configured', async (t) => {
+  const get = await harness(t);
+  const session = JSON.parse((await get('/api/session')).text);
+  assert.equal(session.advisorEnabled, false);
+  const result = await get('/api/advise', json({ text: 'Pay a refundable registration fee of Rs 2500 to confirm your seat today.' }));
+  assert.equal(result.status, 503);
+});
+
+test('the advisor returns a structured explanation from the configured model', async (t) => {
+  const calls = [];
+  const advisor = async (input) => { calls.push(input); return { explanation: 'Looks risky.', reply: 'Please share an official email.', model: 'test-model' }; };
+  const app = createApp({ store: createStore(), secret, demoEnabled: true, advisor });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(base + '/api/advise', json({ text: 'Pay a refundable registration fee of Rs 2500 to confirm your seat today.' }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.advice.reply, 'Please share an official email.');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].assessment.signals.length > 0);
+  assert.equal((await fetch(base + '/api/advise', json({ text: 'short' }))).status, 422);
+});

@@ -4,7 +4,7 @@
 
 - Aditya Arnav
 
-Live link: [offertrust-promptwars.onrender.com](https://offertrust-promptwars.onrender.com/)
+Live link: [offertrust.pallabdas.me](https://offertrust.pallabdas.me/)
 
 <p align="center">
   <img src="docs/images/hero.png" width="760"
@@ -31,6 +31,10 @@ Job offers usually travel as email attachments and chat messages. A candidate ca
 | Public verifier | Anyone enters an offer code and sees the employer, issuer approval, offer status and fingerprint. Name, email, pay and notes stay hidden. |
 | Scam check | Anyone pastes an offer message and gets a risk score from 0 to 100, a verdict, the warning signs found with the text that triggered them, and advice. Nothing is stored. |
 | Hiring insights | A recruiter sees offer totals, acceptance rate, median reply time, offers expiring within 7 days, and ranked next steps. |
+| Offer advisor | After a scam check, Claude (`claude-opus-5-5`) explains the risk in plain English and drafts a reply that asks the recruiter for proof. Runs only when `ANTHROPIC_API_KEY` is set. |
+| Compare offers | A candidate ranks 2 to 4 offers by their own priorities (pay, flexibility, growth, verified employer, commute). Offer codes are verified on the server. |
+| Deadline reminders | Any issued offer's public receipt can be added to a calendar as an `.ics` event with alerts one day and two hours before the reply deadline. |
+| CSV export | Recruiters download their offers as CSV with spreadsheet formula prefixes neutralised. |
 | Activity timeline | Every change to an offer is recorded with who made it and when. |
 | Demo workspaces | A visitor can start an isolated, fictional workspace as recruiter, candidate or admin, with up to 100 offers. |
 
@@ -98,6 +102,7 @@ The public verifier shows only the employer, issuer approval, offer status, and 
 - `/verify` public offer verifier. Accepts a receipt link or an offer code.
 - `/check` scam check for any offer message.
 - `/insights` hiring insights for recruiters. The offers dashboard also shows the top nudges.
+- `/compare` compare 2 to 4 offers by your own priorities.
 
 ### API
 
@@ -122,6 +127,9 @@ JSON, under `/api`:
 | GET | `/api/verify/:code` | anyone | Public receipt for an offer code |
 | POST | `/api/assess` | anyone | Score pasted offer text for scam signs, with an optional offer code to verify (60 requests per 5 minutes) |
 | GET | `/api/insights` | recruiter | Offer totals, rates, expiring offers and nudges |
+| POST | `/api/advise` | anyone | Claude explanation and draft reply for a pasted offer (10 requests per 5 minutes, 503 when no API key) |
+| POST | `/api/compare` | anyone | Rank 2 to 4 offers by priorities; optional offer codes verified on the server |
+| GET | `/api/verify/:code/calendar.ics` | anyone | Reply deadline as an iCalendar event (issued offers only) |
 | GET | `/healthz` | anyone | Health check that also confirms storage is reachable |
 
 ## Screenshots
@@ -160,6 +168,7 @@ Taken from the live site at 1440 × 900 in headless Chromium.
 | Express 5 | HTTP server and routing | MIT |
 | express-rate-limit | Rate limits on sign-in, demo, verification and the API | MIT |
 | Helmet | Security headers and Content Security Policy | MIT |
+| @anthropic-ai/sdk | Claude API client for the optional offer advisor | MIT |
 | @google-cloud/firestore | Optional store for Cloud Run | Apache-2.0 |
 | @vercel/blob | Store when deployed on Vercel | Apache-2.0 |
 | Manrope | Interface font, bundled in `public/fonts/` | SIL Open Font License 1.1 |
@@ -198,9 +207,9 @@ Tests start the app on a random local port with an in-memory store and a fixed c
 
 ### Deploy
 
-Live on Render: https://offertrust-promptwars.onrender.com
+Live: https://offertrust.pallabdas.me (hosted on Render, custom domain)
 
-The `render.yaml` Blueprint deploys a web service from `main` with a persistent disk for `data/`. Render generates `APP_SECRET` and the admin password. Read the admin password from the service environment when you need the live review workspace. The service uses `/healthz` for health checks.
+The `render.yaml` Blueprint deploys a web service from `main` with a persistent disk for `data/`. Render generates `APP_SECRET` and the admin password. Read the admin password from the service environment when you need the live review workspace. The service uses `/healthz` for health checks. To turn on the offer advisor, add `ANTHROPIC_API_KEY` in the Render service environment (the Blueprint declares it with `sync: false`, so the key never lives in the repository).
 
 A Dockerfile (Cloud Run with Firestore) and Vercel support (Vercel Blob, through the default export in `index.js`) are also included as alternative targets.
 
@@ -239,6 +248,8 @@ A Dockerfile (Cloud Run with Firestore) and Vercel support (Vercel Blob, through
 - Rotating `APP_SECRET` breaks every existing receipt, invitation and session.
 - The local JSON store keeps one file per workspace and queues writes in memory, so it suits a single server instance, not a cluster.
 - The scam check is keyword and pattern rules on English text. It can miss new scam wording and can flag honest offers.
+- The offer advisor needs an `ANTHROPIC_API_KEY` on the server. Without one, the button is hidden and `/api/advise` returns 503. Its text is generated and can be wrong, so candidates should read it before sending.
+- Offer comparison does not convert currencies. Pay is compared within each currency.
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE). The Manrope font is included under the [SIL Open Font License](public/fonts/OFL.txt).

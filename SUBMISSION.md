@@ -18,7 +18,7 @@ https://github.com/PDGamerSG/offertrust
 
 **Live demo (Render)**
 
-https://offertrust-promptwars.onrender.com
+https://offertrust.pallabdas.me
 
 ## LinkedIn draft
 
@@ -28,7 +28,7 @@ Job offers often move through email and messaging apps, where it can be hard to 
 
 Try the recruiter, candidate, and issuer-review views with the fictional demo workspace.
 
-Demo https://offertrust-promptwars.onrender.com
+Demo https://offertrust.pallabdas.me
 
 Source https://github.com/PDGamerSG/offertrust
 

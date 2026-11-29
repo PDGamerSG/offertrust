@@ -9,12 +9,14 @@ import {
 } from './domain.js';
 import { assessOffer } from './assess.js';
 import { offerInsights } from './insights.js';
+import { compareOffers } from './compare.js';
+import { deadlineEvent } from './calendar.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
 const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
-const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights'];
+const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare'];
 
 function limited(limit, windowMs) {
   return rateLimit({
@@ -78,7 +80,7 @@ function offerOutput(offer, actor, state, now, secret) {
 
 export function createApp({
   app = express(), store, secret, demoEnabled = false, adminEmail = '', adminPassword = '', secure = false,
-  clock = () => new Date(),
+  clock = () => new Date(), advisor = null,
 }) {
   if (!store || typeof secret !== 'string' || secret.length < 32) throw new Error('Configure a store and an APP_SECRET with at least 32 characters.');
   const api = express.Router();
@@ -86,6 +88,7 @@ export function createApp({
   const demoLimit = limited(45, 5 * 60 * 1000);
   const verifyLimit = limited(120, 5 * 60 * 1000);
   const assessLimit = limited(60, 5 * 60 * 1000);
+  const adviseLimit = limited(10, 5 * 60 * 1000);
   const cookie = { httpOnly: true, sameSite: 'lax', secure, path: '/' };
   const configuredAdmin = adminEmail.trim().toLowerCase();
   const adminReady = configuredAdmin && adminPassword.length >= 12;
@@ -133,7 +136,7 @@ export function createApp({
   api.use(limited(450, 5 * 60 * 1000), express.json({ limit: '16kb' }));
 
   api.get('/session', async (req, res) => {
-    res.json({ actor: await identity(req.actor), demoEnabled, sampleCode: demoEnabled ? SAMPLE : null });
+    res.json({ actor: await identity(req.actor), demoEnabled, sampleCode: demoEnabled ? SAMPLE : null, advisorEnabled: Boolean(advisor) });
   });
 
   api.post('/demo', demoLimit, async (req, res) => {
@@ -256,6 +259,27 @@ export function createApp({
     res.set('Content-Disposition', 'attachment; filename="offertrust-offers.csv"')
       .type('text/csv; charset=utf-8')
       .send([columns.join(','), ...rows].join('\r\n') + '\r\n');
+  });
+
+  api.post('/advise', adviseLimit, async (req, res) => {
+    if (!advisor) fail(503, 'The offer advisor is not configured on this server.');
+    const { text } = req.body ?? {};
+    let assessment;
+    try {
+      assessment = assessOffer({ text, sender: req.body?.sender, employer: req.body?.employer });
+    } catch (error) {
+      if (error.status === 422) fail(422, error.message);
+      throw error;
+    }
+    let advice;
+    try {
+      advice = await advisor({ text: text.trim(), assessment });
+    } catch (error) {
+      console.error('Advisor request failed', error.constructor?.name ?? 'Error', error.status ?? '');
+      fail(502, 'The offer advisor is unavailable right now. The rule-based check still works.');
+    }
+    if (!advice) fail(502, 'The offer advisor could not answer this message. The rule-based check still works.');
+    res.json({ advice, assessment: { score: assessment.score, level: assessment.level } });
   });
 
   api.post('/assess', assessLimit, async (req, res) => {
@@ -386,6 +410,43 @@ export function createApp({
 
   api.get('/verify/:code', verifyLimit, async (req, res) => {
     res.json({ receipt: await receiptFor(req.params.code) });
+  });
+
+  api.get('/verify/:code/calendar.ics', verifyLimit, async (req, res) => {
+    const receipt = await receiptFor(req.params.code);
+    if (receipt.status !== 'issued') fail(409, 'Only offers awaiting a reply have a deadline to add.');
+    const origin = req.protocol + '://' + req.get('host');
+    let body;
+    try {
+      body = deadlineEvent(receipt, { now: clock(), origin });
+    } catch (error) {
+      if (error.status === 422) fail(422, error.message);
+      throw error;
+    }
+    res.set('Content-Disposition', 'attachment; filename="' + receipt.code + '-deadline.ics"')
+      .type('text/calendar; charset=utf-8').send(body);
+  });
+
+  api.post('/compare', assessLimit, async (req, res) => {
+    const { offers, priorities } = req.body ?? {};
+    if (!Array.isArray(offers) || offers.length < 2 || offers.length > 4) fail(422, 'Compare between 2 and 4 offers.');
+    const checked = await Promise.all(offers.map(async (offer) => {
+      if (!offer || typeof offer !== 'object') fail(422, 'Each offer needs a label and annual pay.');
+      const { offerCode, verified: ignored, ...terms } = offer;
+      if (offerCode === undefined || offerCode === null || offerCode === '') return { ...terms, verified: false };
+      if (typeof offerCode !== 'string' || offerCode.length > 48) fail(422, 'Enter a valid offer code.');
+      const receipt = await receiptFor(offerCode).catch((error) => {
+        if (error instanceof AppError && error.status === 404) return null;
+        throw error;
+      });
+      return { ...terms, verified: receipt?.result === 'verified' };
+    }));
+    try {
+      res.json(compareOffers({ offers: checked, priorities }));
+    } catch (error) {
+      if (error.status === 422) fail(422, error.message);
+      throw error;
+    }
   });
 
   api.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
