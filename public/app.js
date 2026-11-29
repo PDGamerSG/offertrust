@@ -329,13 +329,13 @@ function comparePage() {
 function comparisonView(result) {
   return html`<section class="panel comparison" aria-labelledby="comparison-title">
     <div class="panel-head"><div><h2 id="comparison-title">${result.recommendation}</h2><p>Scores weigh each offer by your priorities.</p></div></div>
-    ${result.warnings?.length && html`<ul class="compare-warnings">${result.warnings.map((line) => html`<li>${icon('warning', 16)} ${line}</li>`)}</ul>`}
+    ${result.warnings?.length > 0 && html`<ul class="compare-warnings">${result.warnings.map((line) => html`<li>${icon('warning', 16)} ${line}</li>`)}</ul>`}
     <ol class="ranking">${result.ranking.map((item) => html`<li class="rank-card ${item.rank === 1 ? 'top' : ''}">
       <div class="rank-head"><span class="rank-number">#${item.rank}</span><h3>${item.label}</h3><strong>${item.score}<span>/100</span></strong></div>
       <dl class="rank-breakdown">${Object.entries(item.breakdown).map(([key, value]) => html`<div><dt>${key}</dt><dd><meter min="0" max="100" value="${value}">${value}</meter><b>${value}</b></dd></div>`)}</dl>
       <div class="rank-notes">
-        ${item.strengths?.length && html`<div><h4>Strengths</h4><ul>${item.strengths.map((line) => html`<li>${line}</li>`)}</ul></div>`}
-        ${item.tradeoffs?.length && html`<div><h4>Trade-offs</h4><ul>${item.tradeoffs.map((line) => html`<li>${line}</li>`)}</ul></div>`}
+        ${item.strengths?.length > 0 && html`<div><h4>Strengths</h4><ul>${item.strengths.map((line) => html`<li>${line}</li>`)}</ul></div>`}
+        ${item.tradeoffs?.length > 0 && html`<div><h4>Trade-offs</h4><ul>${item.tradeoffs.map((line) => html`<li>${line}</li>`)}</ul></div>`}
       </div>
     </li>`)}</ol>
   </section>`;
@@ -396,7 +396,7 @@ function dashboard(offers, insights) {
         <span class="graphic-seal">${icon('shield', 28)}</span>
       </div>
     </section>
-    ${insights?.nudges?.length && html`<section class="panel nudge-panel" aria-labelledby="nudge-title"><div class="panel-head"><div><h2 id="nudge-title">Next best actions</h2><p>From your live offers. <a class="text-link" href="/insights" data-link>See all insights</a></p></div></div>${nudgeList(insights.nudges.slice(0, 3))}</section>`}
+    ${insights?.nudges?.length > 0 && html`<section class="panel nudge-panel" aria-labelledby="nudge-title"><div class="panel-head"><div><h2 id="nudge-title">Next best actions</h2><p>From your live offers. <a class="text-link" href="/insights" data-link>See all insights</a></p></div></div>${nudgeList(insights.nudges.slice(0, 3))}</section>`}
     <section class="stats" aria-label="Offer counts">
       ${statusesToCount.map(([symbol, label, value, tint]) => html`<div class="stat"><span class="stat-icon ${tint}">${icon(symbol, 20)}</span><div><span>${label}</span><strong>${value}</strong></div></div>`)}
     </section>
