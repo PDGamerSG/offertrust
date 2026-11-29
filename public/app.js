@@ -153,6 +153,7 @@ function shell(path, content) {
                 ${['recruiter', 'candidate', 'admin'].map((role) => html`<option value="${role}" ${actor.role === role && html`selected`}>${role[0].toUpperCase() + role.slice(1)} demo</option>`)}
               </select></label>` : !actor && state.demoEnabled && path !== '/offer' && html`<button class="button ghost compact" type="button" data-action="role" data-role="recruiter">Try the demo</button>`}
             ${actor && html`<span class="profile"><span class="avatar" aria-hidden="true">${initials(actor.name)}</span><span class="profile-name">${actor.name}</span></span>`}
+            ${actor && !playground && html`<button class="mobile-signout button ghost compact" type="button" data-action="logout" aria-label="Sign out">${icon('logout', 18)}</button>`}
           </div>
         </header>
         <main id="main" tabindex="-1" class="content">${content}</main>

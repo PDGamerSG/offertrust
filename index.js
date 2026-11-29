@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // See LICENSE for the full text.
 
+import express from 'express';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -41,7 +42,7 @@ if (vercel) {
 }
 
 const app = createApp({
-  store, secret: process.env.APP_SECRET || localSecret(),
+  app: express(), store, secret: process.env.APP_SECRET || localSecret(),
   demoEnabled: process.env.DEMO_ENABLED === 'true' || (!cloud && !vercel && process.env.DEMO_ENABLED !== 'false'),
   adminEmail: process.env.ADMIN_EMAIL, adminPassword: process.env.ADMIN_PASSWORD, secure: cloud || vercel,
 });

@@ -75,11 +75,10 @@ function offerOutput(offer, actor, state, now, secret) {
 }
 
 export function createApp({
-  store, secret, demoEnabled = false, adminEmail = '', adminPassword = '', secure = false,
+  app = express(), store, secret, demoEnabled = false, adminEmail = '', adminPassword = '', secure = false,
   clock = () => new Date(),
 }) {
   if (!store || typeof secret !== 'string' || secret.length < 32) throw new Error('Configure a store and an APP_SECRET with at least 32 characters.');
-  const app = express();
   const api = express.Router();
   const authLimit = limited(24, 15 * 60 * 1000);
   const demoLimit = limited(45, 5 * 60 * 1000);
