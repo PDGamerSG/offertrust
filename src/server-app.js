@@ -16,12 +16,13 @@ import { deadlineEvent } from './calendar.js';
 import { auditReport } from './audit.js';
 import { verificationBadge, verificationQr } from './badge.js';
 import { LOCATIONS, benchmarkOffer } from './benchmark.js';
+import { ASKS, templateDraft, validateNegotiation } from './negotiate.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
 const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
-const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare', '/benchmark'];
+const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare', '/benchmark', '/negotiate'];
 
 const assets = ['app.js', 'styles.css', 'features.css', 'landing.js', 'landing.css'];
 
@@ -100,7 +101,7 @@ function offerOutput(offer, actor, state, now, secret) {
 
 export function createApp({
   app = express(), store, secret, demoEnabled = false, adminEmail = '', adminPassword = '', secure = false,
-  clock = () => new Date(), advisor = null,
+  clock = () => new Date(), advisor = null, negotiator = null,
 }) {
   if (!store || typeof secret !== 'string' || secret.length < 32) throw new Error('Configure a store and an APP_SECRET with at least 32 characters.');
   const api = express.Router();
@@ -157,7 +158,7 @@ export function createApp({
   api.use(limited(450, 5 * 60 * 1000), express.json({ limit: '16kb' }));
 
   api.get('/session', async (req, res) => {
-    res.json({ actor: await identity(req.actor), demoEnabled, sampleCode: demoEnabled ? SAMPLE : null, advisorEnabled: Boolean(advisor) });
+    res.json({ actor: await identity(req.actor), demoEnabled, sampleCode: demoEnabled ? SAMPLE : null, advisorEnabled: Boolean(advisor), negotiatorEnabled: Boolean(negotiator) });
   });
 
   api.post('/demo', demoLimit, async (req, res) => {
@@ -505,6 +506,40 @@ export function createApp({
       if (error.status === 422) fail(422, error.message);
       throw error;
     }
+  });
+
+  api.get('/negotiate/asks', (req, res) => {
+    res.json({ asks: Object.entries(ASKS).map(([id, label]) => ({ id, label })) });
+  });
+
+  api.post('/negotiate', adviseLimit, async (req, res) => {
+    let request;
+    try {
+      request = validateNegotiation(req.body ?? {});
+    } catch (error) {
+      if (error.status === 422) fail(422, error.message);
+      throw error;
+    }
+    let benchmark = null;
+    try {
+      benchmark = benchmarkOffer({ title: request.offer.title, location: request.offer.location, annualPay: request.offer.annualPay, currency: request.offer.currency });
+    } catch {
+      benchmark = null;
+    }
+    let draft = null;
+    let notice = null;
+    if (negotiator) {
+      try {
+        draft = await negotiator(request, benchmark);
+      } catch (error) {
+        console.error('Negotiation draft failed', error.constructor?.name ?? 'Error', error.status ?? '');
+      }
+      if (!draft) notice = 'The writing assistant was unavailable, so this draft uses the built-in template.';
+    }
+    const result = draft
+      ? { source: 'model', ...draft }
+      : { source: 'template', ...templateDraft(request, benchmark), notice };
+    res.json({ ...result, benchmark: benchmark && { position: benchmark.position, band: benchmark.band, location: benchmark.location } });
   });
 
   api.post('/compare', assessLimit, async (req, res) => {

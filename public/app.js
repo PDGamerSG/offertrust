@@ -33,6 +33,7 @@ const icons = {
   chart: '<path d="M4 20V4m0 16h16"/><path d="m8 15 4-4 3 3 5-6"/>',
   radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18 6"/>',
   scale: '<path d="M12 3v18M5 7h14M7 7l-3 7a3.5 3.5 0 0 0 6 0Zm10 0-3 7a3.5 3.5 0 0 0 6 0ZM8 21h8"/>',
+  message: '<path d="M4 5h16v11H8l-4 4Z"/><path d="M8 9h8M8 12h5"/>',
   coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7M3 11v4c0 1.7 2.7 3 6 3 1 0 2-.1 2.8-.4"/><circle cx="17" cy="16" r="4"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
   print: '<path d="M7 8V3h10v5M7 17H4V9h16v8h-3m-10-3h10v7H7z"/>',
@@ -121,7 +122,7 @@ function shell(path, content) {
   const offers = path === '/app' || path.startsWith('/offers');
   const candidate = path === '/candidate' || path === '/offer';
   const review = path === '/review';
-  const label = path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
+  const label = path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
     <div class="layout">
       <aside class="sidebar">
@@ -145,6 +146,7 @@ function shell(path, content) {
             ${navLink('/check', 'Scam check', 'radar', path === '/check')}
             ${navLink('/compare', 'Compare offers', 'scale', path === '/compare')}
             ${navLink('/benchmark', 'Pay check', 'coins', path === '/benchmark')}
+            ${navLink('/negotiate', 'Negotiation coach', 'message', path === '/negotiate')}
             ${(!actor || actor.role === 'recruiter') && navLink('/insights', 'Hiring insights', 'chart', path === '/insights')}
           </div>
         </nav>
@@ -396,6 +398,7 @@ function benchmarkView(result, pay) {
     </dl>
     <p class="band-context">${result.roleFamily ? result.roleFamily.label : 'General role'} · ${result.location.label}</p>
     <div><h3>What to do next</h3><ol class="advice">${result.tips.map((tip) => html`<li>${tip}</li>`)}</ol></div>
+    ${!result.currencyMismatch && pay < band.p50 && html`<a class="button secondary compact start" data-link href="/negotiate?${new URLSearchParams({ ...state.lastBenchmark, targetPay: String(band.p50) })}">${icon('message', 16)} Draft a counter-offer for ${money2(band.p50, band.currency)}</a>`}
     <p class="advisor-note">${result.disclaimer}</p>
   </section>`;
 }
@@ -411,6 +414,59 @@ function placeBand(root) {
     element.style.left = element.dataset.left + '%';
     if (element.dataset.width) element.style.width = element.dataset.width + '%';
   }
+}
+
+function askLabel(label) {
+  const text = label.replace(/^an? /, '');
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+function negotiatePage(prefill = {}, asks = []) {
+  return html`
+    ${pageHeading('Negotiation coach', state.negotiatorEnabled
+      ? 'Describe the offer and what you want. You get a ready-to-send email and talking points, written with Claude.'
+      : 'Describe the offer and what you want. You get a ready-to-send email and talking points.')}
+    <div class="check-grid">
+      <form class="panel form-panel" data-form="negotiate">
+        <div class="form-grid">
+          <label>Job title <input name="title" required minlength="2" maxlength="120" value="${prefill.title}" placeholder="Senior Product Designer"></label>
+          <label>Company <input name="company" required minlength="2" maxlength="120" value="${prefill.company}" placeholder="Northline Studio"></label>
+          <label>Location <input name="location" maxlength="120" value="${prefill.location}" placeholder="Bengaluru"></label>
+          <label>Your name <input name="candidateName" maxlength="90" value="${prefill.candidateName}" autocomplete="name"></label>
+          <label>Offered annual pay <input name="annualPay" type="number" min="1" step="any" required value="${prefill.annualPay}"></label>
+          <label>Currency <select name="currency">${benchmarkCurrencies.map((code) => html`<option ${code === (prefill.currency || 'INR') ? new Markup('selected') : ''}>${code}</option>`)}</select></label>
+          <label class="span-2">Target annual pay (optional) <input name="targetPay" type="number" min="1" step="any" value="${prefill.targetPay}"></label>
+        </div>
+        <fieldset class="ask-list"><legend>What do you want to ask for?</legend>
+          ${asks.map((ask) => html`<label class="check-line"><input type="checkbox" name="asks" value="${ask.id}" ${ask.id === 'higher-base' && prefill.targetPay ? new Markup('checked') : ''}> ${askLabel(ask.label)}</label>`)}
+        </fieldset>
+        <label>Anything else to mention (optional) <textarea name="notes" rows="3" maxlength="600" placeholder="For example: I have a 60-day notice period."></textarea></label>
+        <fieldset class="tone-list"><legend>Tone</legend>
+          <label class="check-line"><input type="radio" name="tone" value="warm" checked> Warm</label>
+          <label class="check-line"><input type="radio" name="tone" value="direct"> Direct</label>
+        </fieldset>
+        <p class="form-error" role="alert" hidden></p>
+        <div class="form-actions"><button class="button primary" type="submit">${icon('message', 18)} Draft my email</button></div>
+      </form>
+      <div id="negotiate-result" aria-live="polite">
+        <section class="panel assessment-empty">${icon('message', 26)}<h2>Your draft appears here</h2><p>Ask for changes in writing, and make sure any agreed terms arrive as a revised offer you can verify.</p></section>
+      </div>
+    </div>`;
+}
+
+function negotiationView(result) {
+  return html`<section class="panel assessment negotiation" aria-labelledby="draft-title">
+    <div class="draft-head"><h2 id="draft-title">${result.subject}</h2>
+      <span class="source-chip ${result.source}">${result.source === 'model' ? 'Written with ' + result.model : 'Built-in template'}</span></div>
+    ${result.notice && html`<p class="verification-note warn">${result.notice}</p>`}
+    <pre class="advisor-reply">${result.email}</pre>
+    <div class="form-actions start">
+      <button class="button secondary compact" type="button" data-action="copy" data-copy="${result.email}">${icon('link', 16)} Copy email</button>
+      <button class="button ghost compact" type="button" data-action="copy" data-copy="${result.subject}">Copy subject</button>
+    </div>
+    <div><h3>If they call instead</h3><ul class="advice talking">${result.talkingPoints.map((point) => html`<li>${point}</li>`)}</ul></div>
+    ${result.benchmark && result.benchmark.position !== 'unknown' && html`<p class="band-context">Pay check: ${positionLabels[result.benchmark.position]} for ${result.benchmark.location.label} (${money2(result.benchmark.band.p25, result.benchmark.band.currency)} to ${money2(result.benchmark.band.p75, result.benchmark.band.currency)}, illustrative).</p>`}
+  </section>`;
 }
 
 function checkPage(prefill = {}) {
@@ -575,6 +631,7 @@ function offerDetail(offer, invite, audit) {
         </dl>
         ${offer.notes && html`<div class="offer-notes"><h3>Offer notes</h3><p>${offer.notes}</p></div>`}
         ${!isDraft && html`<div class="terms-bottom"><a class="text-link" data-link href="${verificationUrl}">${icon('shield', 18)} Check public receipt</a>
+          ${candidate && active && html`<a class="text-link" data-link href="/negotiate?${new URLSearchParams({ title: offer.title, company: offer.company, location: offer.location, annualPay: String(offer.amount), currency: offer.currency, candidateName: offer.candidateName })}">${icon('message', 18)} Plan a counter-offer</a>`}
           <a class="text-link" data-link href="/benchmark?${new URLSearchParams({ title: offer.title, location: offer.location, annualPay: String(offer.amount), currency: offer.currency })}">${icon('coins', 18)} Check pay against typical range</a><button class="button ghost compact" type="button" data-action="print">${icon('print', 17)} Print offer</button></div>`}
       </section>
       <div class="detail-aside">
@@ -760,6 +817,7 @@ async function fetchSession() {
   state.demoEnabled = session.demoEnabled;
   state.sampleCode = session.sampleCode;
   state.advisorEnabled = Boolean(session.advisorEnabled);
+  state.negotiatorEnabled = Boolean(session.negotiatorEnabled);
 }
 
 const roleRoutes = { recruiter: '/offers', candidate: '/candidate', admin: '/review' };
@@ -831,6 +889,12 @@ async function route({ focus = true } = {}) {
       content = checkPage({ offerCode: (new URLSearchParams(location.search).get('code') || '').slice(0, 48) });
     } else if (path === '/compare') {
       content = comparePage();
+    } else if (path === '/negotiate') {
+      const query = new URLSearchParams(location.search);
+      const prefill = Object.fromEntries(['title', 'company', 'location', 'annualPay', 'currency', 'targetPay', 'candidateName']
+        .map((key) => [key, (query.get(key) || '').slice(0, 120) || undefined]));
+      const { asks } = await api('/negotiate/asks');
+      content = negotiatePage(prefill, asks);
     } else if (path === '/benchmark') {
       const query = new URLSearchParams(location.search);
       const prefill = Object.fromEntries(['title', 'location', 'annualPay', 'currency', 'experienceYears']
@@ -1044,11 +1108,30 @@ app.addEventListener('submit', async (event) => {
   const body = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   try {
-    if (kind === 'benchmark') {
+    if (kind === 'negotiate') {
+      const data = new FormData(form);
+      const offer = { title: body.title, company: body.company, annualPay: Number(body.annualPay), currency: body.currency };
+      if (body.location?.trim()) offer.location = body.location.trim();
+      if (body.candidateName?.trim()) offer.candidateName = body.candidateName.trim();
+      const goals = { asks: data.getAll('asks') };
+      if (body.targetPay) goals.targetPay = Number(body.targetPay);
+      if (body.notes?.trim()) goals.notes = body.notes.trim();
+      const target = document.querySelector('#negotiate-result');
+      render(target, html`<section class="panel assessment-empty" role="status">${icon('message', 26)}<h2>Writing your draft…</h2></section>`);
+      try {
+        render(target, negotiationView(await api('/negotiate', 'POST', { offer, goals, tone: body.tone })));
+      } catch (failure) {
+        render(target, html`<section class="panel assessment-empty">${icon('message', 26)}<h2>Your draft appears here</h2></section>`);
+        throw failure;
+      }
+      target.querySelector('h2')?.setAttribute('tabindex', '-1');
+      target.querySelector('h2')?.focus();
+    } else if (kind === 'benchmark') {
       const payload = { title: body.title, annualPay: Number(body.annualPay), currency: body.currency };
       if (body.location?.trim()) payload.location = body.location.trim();
       if (body.experienceYears !== '') payload.experienceYears = Number(body.experienceYears);
       const result = await api('/benchmark', 'POST', payload);
+      state.lastBenchmark = { title: payload.title, location: payload.location ?? '', annualPay: String(payload.annualPay), currency: payload.currency };
       const target = document.querySelector('#benchmark-result');
       render(target, benchmarkView(result, payload.annualPay));
       placeBand(target);

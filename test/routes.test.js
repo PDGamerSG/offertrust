@@ -277,3 +277,42 @@ test('the pay check places an offer in an illustrative band', async (t) => {
   assert.match(body.disclaimer, /Illustrative/);
   assert.equal((await get('/api/benchmark', json({ title: 'Designer', annualPay: -1 }))).status, 422);
 });
+
+const negotiation = {
+  offer: { title: 'Product Designer', company: 'Northline Studio', location: 'Bengaluru', annualPay: 1_200_000, currency: 'INR' },
+  goals: { targetPay: 1_450_000, asks: ['joining-bonus'] },
+  tone: 'warm',
+};
+
+async function appWith(t, options) {
+  const app = createApp({ store: createStore(), secret, demoEnabled: true, ...options });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return 'http://127.0.0.1:' + server.address().port;
+}
+
+test('the negotiation coach falls back to the built-in template', async (t) => {
+  const get = await harness(t);
+  const asks = JSON.parse((await get('/api/negotiate/asks')).text).asks;
+  assert.ok(asks.some((ask) => ask.id === 'joining-bonus'));
+  const result = await get('/api/negotiate', json(negotiation));
+  assert.equal(result.status, 200);
+  const body = JSON.parse(result.text);
+  assert.equal(body.source, 'template');
+  assert.match(body.email, /joining bonus/);
+  assert.equal(body.benchmark.location.id, 'bengaluru');
+  assert.equal((await get('/api/negotiate', json({ ...negotiation, goals: { asks: [] } }))).status, 422);
+});
+
+test('the negotiation coach uses the model when configured and recovers from its errors', async (t) => {
+  const working = await appWith(t, { negotiator: async () => ({ subject: 'S', email: 'E', talkingPoints: ['P'], model: 'test-model' }) });
+  const ok = await (await fetch(working + '/api/negotiate', json(negotiation))).json();
+  assert.equal(ok.source, 'model');
+  assert.equal(ok.model, 'test-model');
+
+  const broken = await appWith(t, { negotiator: async () => { throw new Error('upstream down'); } });
+  const fallback = await (await fetch(broken + '/api/negotiate', json(negotiation))).json();
+  assert.equal(fallback.source, 'template');
+  assert.match(fallback.notice, /template/);
+});
