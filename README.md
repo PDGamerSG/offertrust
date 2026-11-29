@@ -137,7 +137,7 @@ JSON, under `/api`:
 
 ## Screenshots
 
-Taken from the live site at 1440 × 900 in headless Chromium.
+Taken from the Render mirror at 1440 × 900 in headless Chromium.
 
 <p align="center">
   <img src="docs/images/verify.png" width="860"
@@ -214,7 +214,7 @@ Live: https://offertrust.pallabdas.me (Vercel, custom domain). Render mirror: ht
 
 The `render.yaml` Blueprint deploys a web service from `main` with a persistent disk for `data/`. Render generates `APP_SECRET` and the admin password. Read the admin password from the service environment when you need the live review workspace. The service uses `/healthz` for health checks. To turn on the offer advisor, add `ANTHROPIC_API_KEY` to the environment of each deployment (Vercel project settings for the custom domain, Render service settings for the mirror). The Blueprint declares it with `sync: false`, so the key never lives in the repository.
 
-A Dockerfile (Cloud Run with Firestore) and Vercel support (Vercel Blob, through the default export in `index.js`) are also included as alternative targets.
+The Vercel deployment serves the app through the default export in `index.js` and stores records in Vercel Blob. A Dockerfile (Cloud Run with Firestore) is also included as an alternative target.
 
 ## Repository map
 
