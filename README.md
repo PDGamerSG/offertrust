@@ -295,7 +295,9 @@ The Vercel deployment serves the app through the default export in `index.js` an
 | `src/calendar.js` | iCalendar reply deadline events |
 | `src/openapi.js` | OpenAPI 3.1 document |
 | `src/store.js` | Store backends: local JSON files or memory, Firestore, Vercel Blob |
-| `public/` | Landing page, workspace page, client scripts, styles and fonts |
+| `public/` | Landing page, workspace page, styles and fonts |
+| `public/app.js` | Workspace shell, client routing and event handlers |
+| `public/js/` | Client modules: `core.js` (state, templating, API client), `offers.js`, `tools.js`, `verification.js`, `developers.js` |
 | `test/` | `node:test` suites for the API, each engine, and every route |
 | `render.yaml` | Render Blueprint |
 | `Dockerfile` | Container for Cloud Run |

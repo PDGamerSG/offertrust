@@ -372,3 +372,13 @@ test('the OpenAPI document covers every API route', async (t) => {
   const stale = [...documented].filter((route) => !actual.includes(route) && route !== 'get /healthz');
   assert.deepEqual(stale, []);
 });
+
+test('scripts and styles revalidate while fonts and images stay cached', async (t) => {
+  const get = await harness(t);
+  for (const asset of ['/app.js', '/js/core.js', '/styles.css']) {
+    const response = await get(asset);
+    assert.equal(response.status, 200, asset);
+    assert.equal(response.headers.get('cache-control'), 'no-cache', asset);
+  }
+  assert.match((await get('/favicon.svg')).headers.get('cache-control'), /max-age=3600/);
+});

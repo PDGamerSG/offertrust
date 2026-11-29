@@ -2,7 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   AppError, DEMO_CANDIDATE, LIVE, SAMPLE, appendEvent, checkPassword, codePattern, displayStatus,
@@ -23,7 +23,8 @@ const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
 const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare', '/benchmark', '/negotiate', '/developers'];
 
-const assets = ['app.js', 'styles.css', 'features.css', 'landing.js', 'landing.css'];
+const assets = ['app.js', 'styles.css', 'features.css', 'landing.js', 'landing.css',
+  ...readdirSync(new URL('../public/js/', import.meta.url)).filter((file) => file.endsWith('.js')).sort().map((file) => 'js/' + file)];
 
 function versionedPages() {
   const hash = createHash('sha256');
@@ -468,7 +469,14 @@ export function createApp({
       res.status(503).json({ status: 'unavailable' });
     }
   });
-  app.use(express.static(web, { index: false, maxAge: '1h' }));
+  app.use(express.static(web, {
+    index: false,
+    maxAge: '1h',
+    setHeaders(res, file) {
+      // Scripts and styles revalidate on every load so ES module imports never mix versions after a deploy.
+      if (/\.(js|css)$/.test(file)) res.set('Cache-Control', 'no-cache');
+    },
+  }));
   app.get('/', (req, res) => {
     res.set('Cache-Control', 'no-cache').type('html').send(pages['index.html']);
   });
