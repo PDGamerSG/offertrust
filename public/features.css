@@ -99,3 +99,15 @@ form[data-form=negotiate] textarea[name=notes] { min-height: 84px; }
 .report-count { background: #edf2ff; color: #2541c4; }
 .report-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
 @media (max-width: 660px) { .report-item { flex-direction: column; } .report-actions { justify-content: flex-start; } }
+
+/* Activity feed */
+.dashboard-pair { align-items: start; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px; }
+.dashboard-pair:empty { display: none; }
+.dashboard-pair > .panel { margin-bottom: 0; }
+.activity-list { list-style: none; margin: 0; padding: 0 20px 18px; display: grid; gap: 12px; }
+.activity-list li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; }
+.activity-list small { display: block; color: var(--muted, #647087); font-size: 12px; margin-top: 2px; }
+.activity-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; background: #b7c3e0; }
+.activity-dot.issued { background: #3155ed; }
+.activity-dot.accepted { background: #1f7a4a; }
+.activity-dot.declined, .activity-dot.revoked { background: #b42318; }

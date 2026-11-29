@@ -344,3 +344,15 @@ test('community reports flag a sender in the scam check and admins can review th
   assert.equal((await get('/api/reports/ffffffffffff/review', json({ decision: 'confirm' }, cookie))).status, 404);
   assert.equal((await get('/api/reports', json({ sender: 'nobody' }))).status, 422);
 });
+
+test('recruiters see recent activity across their offers, newest first', async (t) => {
+  const get = await harness(t);
+  assert.equal((await get('/api/activity')).status, 401);
+  const cookie = await demoCookie(get);
+  const { activity } = JSON.parse((await get('/api/activity?limit=3', { headers: { Cookie: cookie } })).text);
+  assert.equal(activity.length, 3);
+  assert.ok(activity[0].at >= activity[1].at && activity[1].at >= activity[2].at);
+  assert.ok(activity.every((item) => item.code && item.type && !('candidateEmail' in item)));
+  const candidate = await demoCookie(get, 'candidate');
+  assert.equal((await get('/api/activity', { headers: { Cookie: candidate } })).status, 403);
+});

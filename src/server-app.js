@@ -259,6 +259,20 @@ export function createApp({
     res.json({ offers });
   });
 
+  api.get('/activity', async (req, res) => {
+    const actor = requireRole(req, 'recruiter');
+    const state = await store.read(actor.workspace);
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
+    const activity = Object.values(state.offers)
+      .filter((offer) => canView(offer, actor, state))
+      .flatMap((offer) => offer.events.map((event) => ({
+        code: offer.code, candidateName: offer.candidateName, title: offer.title, type: event.type, by: event.by, at: event.at,
+      })))
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, limit);
+    res.json({ activity });
+  });
+
   api.get('/insights', async (req, res) => {
     const actor = requireRole(req, 'recruiter');
     const state = await store.read(actor.workspace);

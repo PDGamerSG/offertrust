@@ -517,7 +517,29 @@ function checkPage(prefill = {}) {
     </div>`;
 }
 
-function dashboard(offers, insights) {
+function relativeTime(value) {
+  const minutes = Math.round((Date.now() - Date.parse(value)) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return minutes + ' min ago';
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+  const days = Math.round(hours / 24);
+  return days + (days === 1 ? ' day ago' : ' days ago');
+}
+
+function activityFeed(activity = []) {
+  if (!activity.length) return null;
+  return html`<section class="panel activity-panel" aria-labelledby="activity-title">
+    <div class="panel-head"><div><h2 id="activity-title">Recent activity</h2><p>Latest changes across your offers.</p></div></div>
+    <ol class="activity-list">${activity.map((item) => html`<li>
+      <span class="activity-dot ${item.type}" aria-hidden="true"></span>
+      <div><a class="text-link" href="/offers/${item.code}" data-link>${item.candidateName}</a> · ${events[item.type] ?? item.type}
+        <small>${item.title} · ${item.by} · <time datetime="${item.at}" title="${date(item.at, true)} UTC">${relativeTime(item.at)}</time></small></div>
+    </li>`)}</ol>
+  </section>`;
+}
+
+function dashboard(offers, insights, activity) {
   state.offers = offers;
   const actor = state.actor;
   const statusesToCount = [
@@ -548,10 +570,13 @@ function dashboard(offers, insights) {
         <span class="graphic-seal">${icon('shield', 28)}</span>
       </div>
     </section>
-    ${insights?.nudges?.length > 0 && html`<section class="panel nudge-panel" aria-labelledby="nudge-title"><div class="panel-head"><div><h2 id="nudge-title">Next best actions</h2><p>From your live offers. <a class="text-link" href="/insights" data-link>See all insights</a></p></div></div>${nudgeList(insights.nudges.slice(0, 3))}</section>`}
     <section class="stats" aria-label="Offer counts">
       ${statusesToCount.map(([symbol, label, value, tint]) => html`<div class="stat"><span class="stat-icon ${tint}">${icon(symbol, 20)}</span><div><span>${label}</span><strong>${value}</strong></div></div>`)}
     </section>
+    <div class="dashboard-pair">
+    ${insights?.nudges?.length > 0 && html`<section class="panel nudge-panel" aria-labelledby="nudge-title"><div class="panel-head"><div><h2 id="nudge-title">Next best actions</h2><p>From your live offers. <a class="text-link" href="/insights" data-link>See all insights</a></p></div></div>${nudgeList(insights.nudges.slice(0, 3))}</section>`}
+    ${activityFeed(activity)}
+    </div>
     <section class="panel offer-panel" aria-labelledby="recent-title">
       <div class="panel-head"><div><h2 id="recent-title">Recent offers</h2><p>Search by candidate name, email, or position.</p></div>
         <div class="list-controls" data-offer-filters>
@@ -932,6 +957,7 @@ async function route({ focus = true } = {}) {
       content = state.actor ? dashboard(...await Promise.all([
         api('/offers').then((data) => data.offers),
         api('/insights').then((data) => data.insights).catch(() => null),
+        api('/activity?limit=6').then((data) => data.activity).catch(() => []),
       ])) : accessPage();
     } else if (path === '/check') {
       content = checkPage({ offerCode: (new URLSearchParams(location.search).get('code') || '').slice(0, 48) });
