@@ -30,6 +30,8 @@ const icons = {
   warning: '<path d="M10.3 4.7a2 2 0 0 1 3.4 0l7.1 12.6a2 2 0 0 1-1.7 3H4.9a2 2 0 0 1-1.7-3Z"/><path d="M12 9v4m0 3v.1"/>',
   lab: '<path d="M9 3h6m-5 0v6l-5.4 8.2A2.4 2.4 0 0 0 6.6 21h10.8a2.4 2.4 0 0 0 2-3.8L14 9V3M8 15h8"/>',
   fingerprint: '<path d="M6 10a6 6 0 0 1 12 0v2m-8 8c2-3 2-6 2-8m5 7c1-2.5 1-4.5 1-5m-3 7c1.4-3 1-6.4 1-10a4 4 0 1 0-8 0c0 2.4-.6 4.4-1.7 6.4M3 11a9 9 0 0 1 18 0v4"/>',
+  chart: '<path d="M4 20V4m0 16h16"/><path d="m8 15 4-4 3 3 5-6"/>',
+  radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18 6"/>',
   print: '<path d="M7 8V3h10v5M7 17H4V9h16v8h-3m-10-3h10v7H7z"/>',
 };
 
@@ -116,7 +118,7 @@ function shell(path, content) {
   const offers = path === '/app' || path.startsWith('/offers');
   const candidate = path === '/candidate' || path === '/offer';
   const review = path === '/review';
-  const label = path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
+  const label = path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
     <div class="layout">
       <aside class="sidebar">
@@ -134,6 +136,11 @@ function shell(path, content) {
           <div class="nav-group">
             <p>Verification</p>
             ${navLink('/verify', 'Verify an offer', 'shield', path === '/verify')}
+          </div>
+          <div class="nav-group">
+            <p>Assistant</p>
+            ${navLink('/check', 'Scam check', 'radar', path === '/check')}
+            ${(!actor || actor.role === 'recruiter') && navLink('/insights', 'Hiring insights', 'chart', path === '/insights')}
           </div>
         </nav>
         <div class="sidebar-footer">
@@ -193,7 +200,103 @@ function offerTable(offers) {
   </table>`;
 }
 
-function dashboard(offers) {
+function nudgeList(nudges = []) {
+  return html`<ul class="nudges">${nudges.map((nudge) => html`<li class="nudge ${nudge.tone}">
+    <span class="nudge-tone">${nudge.tone === 'warning' ? 'Action' : nudge.tone === 'success' ? 'All clear' : 'Note'}</span>
+    <span>${nudge.message}</span>
+    ${nudge.code && html`<a class="text-link" href="/offers/${nudge.code}" data-link>Open</a>`}
+  </li>`)}</ul>`;
+}
+
+function percent(value) {
+  return value === null || value === undefined ? '—' : Math.round(value * 100) + '%';
+}
+
+function insightsPage(insights) {
+  const totals = insights.totals ?? {};
+  const decided = (totals.accepted ?? 0) + (totals.declined ?? 0);
+  const funnel = [
+    ['Drafts', totals.draft ?? 0], ['Awaiting reply', totals.issued ?? 0], ['Accepted', totals.accepted ?? 0],
+    ['Declined', totals.declined ?? 0], ['Expired', totals.expired ?? 0], ['Revoked', totals.revoked ?? 0],
+  ];
+  const max = Math.max(1, ...funnel.map(([, value]) => value));
+  return html`
+    ${pageHeading('Hiring insights', 'Decisions, response times, and what needs your attention next.')}
+    <section class="stats" aria-label="Hiring metrics">
+      <div class="stat"><span class="stat-icon mint">${icon('file', 20)}</span><div><span>All offers</span><strong>${totals.all ?? 0}</strong></div></div>
+      <div class="stat"><span class="stat-icon mint">${icon('circleCheck', 20)}</span><div><span>Acceptance rate</span><strong>${percent(insights.acceptanceRate)}</strong></div></div>
+      <div class="stat"><span class="stat-icon sand">${icon('clock', 20)}</span><div><span>Median reply time</span><strong>${insights.medianResponseHours === null || insights.medianResponseHours === undefined ? '—' : insights.medianResponseHours + ' h'}</strong></div></div>
+      <div class="stat"><span class="stat-icon lilac">${icon('warning', 20)}</span><div><span>Expiring in 7 days</span><strong>${insights.expiringSoon?.length ?? 0}</strong></div></div>
+    </section>
+    <div class="insight-grid">
+      <section class="panel insight-panel" aria-labelledby="next-title">
+        <div class="panel-head"><div><h2 id="next-title">Next best actions</h2><p>Ranked by urgency from your live offer data.</p></div></div>
+        ${nudgeList(insights.nudges)}
+      </section>
+      <section class="panel insight-panel" aria-labelledby="funnel-title">
+        <div class="panel-head"><div><h2 id="funnel-title">Offer pipeline</h2><p>${decided} decided of ${totals.all ?? 0} offers.</p></div></div>
+        <dl class="funnel">${funnel.map(([label, value]) => html`<div><dt>${label}</dt><dd><meter min="0" max="${max}" value="${value}">${value}</meter><b>${value}</b></dd></div>`)}</dl>
+      </section>
+    </div>
+    <section class="panel insight-panel" aria-labelledby="expiring-title">
+      <div class="panel-head"><div><h2 id="expiring-title">Expiring soon</h2><p>Issued offers whose reply deadline falls within a week.</p></div></div>
+      ${insights.expiringSoon?.length ? html`<ul class="expiring">${insights.expiringSoon.map((item) => html`<li>
+        <a class="text-link" href="/offers/${item.code}" data-link>${item.candidateName}</a><span>${item.position}</span>
+        <strong>${item.daysLeft <= 0 ? 'Due today' : item.daysLeft + (item.daysLeft === 1 ? ' day left' : ' days left')}</strong></li>`)}</ul>`
+        : html`<p class="muted-line">No offers expire this week.</p>`}
+    </section>`;
+}
+
+const scamExample = {
+  text: 'Congratulations!! You have been SELECTED for the Work From Home Data Entry role at Northwind Labs. No interview needed. Earn Rs 45,000 per week. To confirm your seat pay a refundable registration fee of Rs 2,500 via UPI and share your Aadhaar and bank account details. HR will contact you on WhatsApp only. Reply within 24 hours, limited slots! Keep this confidential. Apply: bit.ly/nw-jobs',
+  sender: 'hr.recruit.team@gmail.com', employer: 'Northwind Labs', salary: '',
+};
+
+function assessmentView(result) {
+  const tone = { high: 'High risk', medium: 'Medium risk', low: 'Low risk' }[result.level] ?? result.level;
+  return html`<section class="panel assessment ${result.level}" aria-labelledby="assessment-title">
+    <div class="assessment-head">
+      <div class="risk-score"><strong>${result.score}</strong><span>/100</span></div>
+      <div><span class="risk-chip ${result.level}">${tone}</span><h2 id="assessment-title">${result.verdict}</h2></div>
+    </div>
+    <meter class="risk-meter ${result.level}" min="0" max="100" low="30" high="60" optimum="0" value="${result.score}">${result.score} out of 100</meter>
+    <div class="assessment-body">
+      <div><h3>Signals found</h3>
+        ${result.signals?.length ? html`<ul class="signals">${result.signals.map((signal) => html`<li class="signal ${signal.severity}">
+          <span class="signal-tag">${signal.severity === 'good' ? 'Reassuring' : signal.severity + ' risk'}</span>
+          <div><strong>${signal.label}</strong>${signal.evidence && html`<q>${signal.evidence}</q>`}</div></li>`)}</ul>`
+          : html`<p class="muted-line">No warning signs matched.</p>`}
+      </div>
+      <div><h3>What to do next</h3><ol class="advice">${(result.advice ?? []).map((line) => html`<li>${line}</li>`)}</ol></div>
+    </div>
+  </section>`;
+}
+
+function checkPage(prefill = {}) {
+  return html`
+    ${pageHeading('Scam check', 'Paste an offer message or letter. The checker looks for known fraud patterns and tells you what to do next. Nothing is stored.')}
+    <div class="check-grid">
+      <form class="panel form-panel" data-form="assess">
+        <label>Offer message or letter <textarea name="text" rows="9" required minlength="20" maxlength="6000" placeholder="Paste the full message, email, or offer letter text">${prefill.text}</textarea></label>
+        <div class="form-grid">
+          <label>Sender email or contact <input name="sender" maxlength="200" value="${prefill.sender}" placeholder="name@company.com"></label>
+          <label>Company named in the offer <input name="employer" maxlength="200" value="${prefill.employer}" placeholder="Company name"></label>
+        </div>
+        <label>Offered pay (optional) <input name="salary" type="number" min="0" step="any" value="${prefill.salary}" placeholder="Amount"></label>
+        <label class="check-line"><input type="checkbox" name="verified" value="true"> The offer code passed OfferTrust verification</label>
+        <p class="form-error" role="alert" hidden></p>
+        <div class="form-actions">
+          <button class="button secondary" type="button" data-action="assess-example">Load a suspicious example</button>
+          <button class="button primary" type="submit">${icon('radar', 18)} Check risk</button>
+        </div>
+      </form>
+      <div id="assess-result" aria-live="polite">
+        <section class="panel assessment-empty">${icon('radar', 26)}<h2>Your risk read appears here</h2><p>Checks cover upfront fees, chat-only interviews, pressure tactics, identity requests, sender domains, unrealistic pay, and more.</p></section>
+      </div>
+    </div>`;
+}
+
+function dashboard(offers, insights) {
   state.offers = offers;
   const actor = state.actor;
   const statusesToCount = [
@@ -224,6 +327,7 @@ function dashboard(offers) {
         <span class="graphic-seal">${icon('shield', 28)}</span>
       </div>
     </section>
+    ${insights?.nudges?.length && html`<section class="panel nudge-panel" aria-labelledby="nudge-title"><div class="panel-head"><div><h2 id="nudge-title">Next best actions</h2><p>From your live offers. <a class="text-link" href="/insights" data-link>See all insights</a></p></div></div>${nudgeList(insights.nudges.slice(0, 3))}</section>`}
     <section class="stats" aria-label="Offer counts">
       ${statusesToCount.map(([symbol, label, value, tint]) => html`<div class="stat"><span class="stat-icon ${tint}">${icon(symbol, 20)}</span><div><span>${label}</span><strong>${value}</strong></div></div>`)}
     </section>
@@ -500,7 +604,15 @@ async function route({ focus = true } = {}) {
     } else if (path === '/review') {
       content = state.actor?.role === 'admin' ? reviewPage((await api('/recruiters')).recruiters) : accessPage('Administrator access');
     } else if (path === '/app' || path === '/offers') {
-      content = state.actor ? dashboard((await api('/offers')).offers) : accessPage();
+      content = state.actor ? dashboard(...await Promise.all([
+        api('/offers').then((data) => data.offers),
+        api('/insights').then((data) => data.insights).catch(() => null),
+      ])) : accessPage();
+    } else if (path === '/check') {
+      content = checkPage();
+    } else if (path === '/insights') {
+      if (!state.actor && state.demoEnabled) await setRole('recruiter');
+      content = state.actor?.role === 'recruiter' ? insightsPage((await api('/insights')).insights) : accessPage('Recruiter access');
     } else if (path === '/offers/new') {
       content = state.actor?.issuerStatus === 'verified' ? offerForm() : accessPage('Approved issuer access');
     } else if (path.startsWith('/offers/')) {
@@ -601,6 +713,11 @@ async function clickAction(control) {
     await setRole(role);
     return navigate(roleRoutes[role]);
   }
+  if (action === 'assess-example') {
+    const form = control.closest('form');
+    for (const [key, value] of Object.entries(scamExample)) form.elements[key].value = value;
+    return form.elements.text.focus();
+  }
   if (action === 'sample') return navigate('/verify?code=' + state.sampleCode);
   if (action === 'copy') return clipboard(copy);
   if (action === 'print') return window.print();
@@ -663,7 +780,17 @@ app.addEventListener('submit', async (event) => {
   const body = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   try {
-    if (kind === 'verify') {
+    if (kind === 'assess') {
+      const payload = { text: body.text };
+      for (const key of ['sender', 'employer']) if (body[key]?.trim()) payload[key] = body[key].trim();
+      if (body.salary !== '') payload.salary = Number(body.salary);
+      if (body.verified) payload.verified = true;
+      const result = await api('/assess', 'POST', payload);
+      const target = document.querySelector('#assess-result');
+      render(target, assessmentView(result));
+      target.querySelector('h2')?.setAttribute('tabindex', '-1');
+      target.querySelector('h2')?.focus();
+    } else if (kind === 'verify') {
       await navigate('/verify?code=' + encodeURIComponent(body.code.trim().toUpperCase()));
     } else if (kind === 'offer') {
       body.amount = Number(body.amount);

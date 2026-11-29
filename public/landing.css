@@ -41,7 +41,7 @@ h1, h2, h3 { font-family: Manrope, Inter, sans-serif; margin: 0; color: var(--in
 p { margin: 0; }
 a { color: inherit; text-decoration: none; }
 
-:where(a, button, input, summary):focus-visible {
+:where(a, button, input, textarea, summary):focus-visible {
   outline: 2px solid #5277ef;
   outline-offset: 4px;
   border-radius: 4px;
@@ -256,6 +256,66 @@ a { color: inherit; text-decoration: none; }
 .ot-footer nav { display: flex; gap: 20px; }
 .ot-footer a:hover { color: var(--ink); }
 
+/* Scam check */
+.ot-scam-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 24px; align-items: start; margin-top: 48px; }
+.ot-scam-form, .ot-scam-result { padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.ot-scam-form { display: grid; gap: 16px; }
+.ot-field { display: grid; gap: 8px; min-width: 0; }
+.ot-field label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.ot-optional { color: var(--muted); font-size: 12px; font-weight: 400; }
+.ot-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ot-field-narrow { max-width: calc(50% - 8px); }
+.ot-field input, .ot-field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #cfd7e7;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: 400 14px/1.5 Inter, ui-sans-serif, system-ui, sans-serif;
+}
+.ot-field textarea { resize: vertical; min-height: 150px; }
+.ot-field input::placeholder, .ot-field textarea::placeholder { color: #8a94a8; }
+.ot-field input:focus-visible, .ot-field textarea:focus-visible { outline-offset: 1px; border-color: #5277ef; }
+.ot-scam-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ot-button:disabled { opacity: 0.65; cursor: progress; transform: none; }
+.ot-scam-error { padding: 10px 12px; border: 1px solid #f5c2c0; border-radius: 6px; background: #fdecec; color: #b42318; font-size: 13px; }
+.ot-scam-error:empty { display: none; }
+.ot-scam-result { min-height: 100%; background: var(--paper); }
+.ot-scam-result[aria-busy='true'] { opacity: 0.6; }
+.ot-scam-empty { display: grid; gap: 8px; place-content: center; min-height: 260px; text-align: center; color: var(--muted); font-size: 14px; }
+.ot-scam-empty-title { font-family: Manrope, sans-serif; font-size: 17px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
+.ot-scam-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ot-scam-score { display: flex; align-items: baseline; gap: 4px; font-family: Manrope, sans-serif; }
+.ot-scam-number { font-size: 56px; font-weight: 500; line-height: 1; letter-spacing: -0.05em; color: var(--ink); }
+.ot-scam-of { color: var(--muted); font-size: 15px; }
+.ot-scam-caption { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.ot-risk-low { background: #e8f6ee; color: #1f7a4a; }
+.ot-risk-medium { background: #fff5e6; color: #9a5b00; }
+.ot-risk-high { background: #fdecec; color: #b42318; }
+.ot-scam-meter { height: 8px; margin: 18px 0 16px; border-radius: 6px; background: #e6eaf3; overflow: hidden; }
+.ot-scam-fill { height: 100%; width: 0; border-radius: inherit; transition: width 500ms cubic-bezier(.2,.7,.2,1); }
+.ot-fill-low { background: #1f7a4a; }
+.ot-fill-medium { background: #d08a12; }
+.ot-fill-high { background: #b42318; }
+.ot-scam-verdict { color: var(--ink); font-size: 15px; line-height: 1.6; }
+.ot-scam-result h3 { margin: 22px 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ot-signals, .ot-advice { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ot-signal { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.ot-signal-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ot-signal-label { font-size: 14px; font-weight: 500; color: var(--ink); }
+.ot-sev { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 12px; font-weight: 600; }
+.ot-sev::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.ot-sev-high { color: #b42318; }
+.ot-sev-medium { color: #9a5b00; }
+.ot-sev-low { color: #647087; }
+.ot-sev-good { color: #1f7a4a; }
+.ot-evidence { margin: 0; padding-left: 10px; border-left: 2px solid var(--line); color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.ot-advice li { position: relative; padding-left: 20px; color: var(--text); font-size: 14px; }
+.ot-advice li::before { content: ''; position: absolute; left: 4px; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+.ot-scam-none { color: var(--muted); font-size: 14px; }
+
 /* Reveal */
 .ot-motion [data-reveal] { opacity: 0; transform: translateY(14px); transition: opacity 600ms cubic-bezier(.2,.7,.2,1), transform 600ms cubic-bezier(.2,.7,.2,1); }
 .ot-motion [data-reveal][data-revealed='true'] { opacity: 1; transform: none; }
@@ -275,6 +335,7 @@ a { color: inherit; text-decoration: none; }
   .ot-steps li + li { border-top: 1px solid var(--line); }
   .ot-verify { grid-template-columns: 1fr; padding: 28px 22px; gap: 28px; }
   .ot-faq { grid-template-columns: 1fr; }
+  .ot-scam-grid { grid-template-columns: 1fr; }
   .ot-section { padding-top: 80px; }
 }
 @keyframes ot-pulse-down { from { transform: translateY(-100%); } to { transform: translateY(260%); } }
@@ -283,6 +344,10 @@ a { color: inherit; text-decoration: none; }
   .ot-hero-copy { padding-top: 44px; }
   .ot-actions .ot-button { flex: 1 1 100%; }
   .ot-verify-row { flex-direction: column; }
+  .ot-field-row { grid-template-columns: 1fr; }
+  .ot-field-narrow { max-width: none; }
+  .ot-scam-actions .ot-button { flex: 1 1 100%; }
+  .ot-scam-form, .ot-scam-result { padding: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

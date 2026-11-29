@@ -72,3 +72,52 @@ test('cross-origin API writes are rejected', async (t) => {
   assert.equal(crossSite.status, 403);
   assert.ok(!foreign.headers.get('set-cookie'));
 });
+
+const json = (body, cookie) => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) },
+  body: JSON.stringify(body),
+});
+
+test('the scam check scores a risky offer message', async (t) => {
+  const get = await harness(t);
+  const result = await get('/api/assess', json({
+    text: 'You are selected with no interview. Pay a refundable registration fee of Rs 2500 and contact HR on WhatsApp only. Reply within 24 hours.',
+    sender: 'hr.team@gmail.com',
+    employer: 'Northwind Labs',
+  }));
+  assert.equal(result.status, 200);
+  const body = JSON.parse(result.text);
+  assert.equal(body.level, 'high');
+  assert.ok(body.signals.length >= 3);
+  assert.ok(body.advice.length >= 2);
+});
+
+test('the scam check rejects input that is too short', async (t) => {
+  const get = await harness(t);
+  const result = await get('/api/assess', json({ text: 'too short' }));
+  assert.equal(result.status, 422);
+  assert.ok(JSON.parse(result.text).error);
+});
+
+test('hiring insights need a recruiter and summarise the demo workspace', async (t) => {
+  const get = await harness(t);
+  assert.equal((await get('/api/insights')).status, 401);
+  const login = await get('/api/demo', json({ role: 'recruiter' }));
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const result = await get('/api/insights', { headers: { Cookie: cookie } });
+  assert.equal(result.status, 200);
+  const { insights } = JSON.parse(result.text);
+  assert.ok(insights.totals.all > 0);
+  assert.ok(Array.isArray(insights.nudges) && insights.nudges.length > 0);
+});
+
+test('assistant views serve the application shell', async (t) => {
+  const get = await harness(t);
+  for (const view of ['/check', '/insights']) {
+    const page = await get(view);
+    assert.equal(page.status, 200, view);
+    assert.match(page.text, /id="app"/, view);
+  }
+});

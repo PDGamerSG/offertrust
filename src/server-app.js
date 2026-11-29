@@ -7,12 +7,14 @@ import {
   emailField, emailId, equal, fail, fingerprint, hashPassword, inviteFor, parseTerms, publicMember,
   publicReceipt, randomId, roles, sampleReceipt, seedDemo, sign, textField,
 } from './domain.js';
+import { assessOffer } from './assess.js';
+import { offerInsights } from './insights.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
 const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
-const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer'];
+const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights'];
 
 function limited(limit, windowMs) {
   return rateLimit({
@@ -83,6 +85,7 @@ export function createApp({
   const authLimit = limited(24, 15 * 60 * 1000);
   const demoLimit = limited(45, 5 * 60 * 1000);
   const verifyLimit = limited(120, 5 * 60 * 1000);
+  const assessLimit = limited(60, 5 * 60 * 1000);
   const cookie = { httpOnly: true, sameSite: 'lax', secure, path: '/' };
   const configuredAdmin = adminEmail.trim().toLowerCase();
   const adminReady = configuredAdmin && adminPassword.length >= 12;
@@ -222,6 +225,27 @@ export function createApp({
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((offer) => offerView(offer, now));
     res.json({ offers });
+  });
+
+  api.get('/insights', async (req, res) => {
+    const actor = requireRole(req, 'recruiter');
+    const state = await store.read(actor.workspace);
+    const now = clock();
+    const offers = Object.values(state.offers)
+      .filter((offer) => canView(offer, actor, state))
+      .map((offer) => offerView(offer, now));
+    res.json({ insights: offerInsights(offers, now) });
+  });
+
+  api.post('/assess', assessLimit, (req, res) => {
+    let assessment;
+    try {
+      assessment = assessOffer(req.body ?? {});
+    } catch (error) {
+      if (error.status === 422) fail(422, error.message);
+      throw error;
+    }
+    res.json(assessment);
   });
 
   api.post('/offers', async (req, res) => {
