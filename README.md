@@ -259,7 +259,7 @@ Environment variables:
 
 ```bash
 npm test         # 90 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
-npm run check    # syntax check of the server and client scripts
+npm run check    # syntax check of every server, route and client script
 npm audit --omit=dev --audit-level=moderate
 ```
 
@@ -279,6 +279,8 @@ The Vercel deployment serves the app through the default export in `index.js` an
 | --- | --- |
 | `index.js` | Entry point. Picks the store, reads environment variables, starts the server |
 | `src/server-app.js` | Express app: security headers, rate limits, sessions, API routes, pages, health check |
+| `src/routes/verification.js` | Public verification routes: receipts, batch checks, badges, QR codes, reminders |
+| `src/routes/tools.js` | Candidate tool routes: scam check, advisor, reports, pay check, negotiation coach, comparison |
 | `src/domain.js` | Roles, offer states, fingerprints, public receipts and demo data |
 | `src/assess.js` | Scam check rules, scoring, verdict and advice |
 | `src/insights.js` | Hiring insights and nudges |

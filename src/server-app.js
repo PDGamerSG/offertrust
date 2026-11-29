@@ -9,18 +9,12 @@ import {
   emailField, emailId, equal, fail, fingerprint, hashPassword, inviteFor, parseTerms, publicMember,
   publicReceipt, randomId, roles, sampleReceipt, seedDemo, sign, textField,
 } from './domain.js';
-import { assessOffer, senderOf, withExtraSignals } from './assess.js';
 import { offerInsights } from './insights.js';
-import { compareOffers } from './compare.js';
-import { deadlineEvent } from './calendar.js';
 import { auditReport } from './audit.js';
 import { createReceiptSigner } from './receipt-proof.js';
-import { verificationBadge, verificationQr } from './badge.js';
-import { LOCATIONS, benchmarkOffer } from './benchmark.js';
-import { ASKS, templateDraft, validateNegotiation } from './negotiate.js';
-import {
-  CHANNELS, REASONS, addReport, buildReport, demoReports, publicReport, reportKeys, reputation, reputationSignal, reviewReport,
-} from './reports.js';
+import { addReport, demoReports } from './reports.js';
+import { registerToolRoutes } from './routes/tools.js';
+import { registerVerificationRoutes } from './routes/verification.js';
 import { openApiDocument } from './openapi.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
@@ -308,103 +302,6 @@ export function createApp({
       .send([columns.join(','), ...rows].join('\r\n') + '\r\n');
   });
 
-  async function communitySignal(actor, input, offerCode) {
-    const keys = reportKeys({ ...senderOf(input), offerCode });
-    if (keys.length === 0) return null;
-    const workspaces = [LIVE, ...(actor?.playground ? [actor.workspace] : [])];
-    const lists = await Promise.all(workspaces.map(async (workspace) => (await store.read(workspace)).reports));
-    return reputationSignal(reputation(lists, keys));
-  }
-
-  async function assessWithReports(actor, input, offerCode, verified = false) {
-    let assessment;
-    try {
-      assessment = assessOffer({ ...input, verified });
-    } catch (error) {
-      if (error.status === 422) fail(422, error.message);
-      throw error;
-    }
-    const signal = await communitySignal(actor, input, offerCode);
-    return signal ? withExtraSignals(assessment, [signal]) : assessment;
-  }
-
-  api.get('/reports/options', (req, res) => {
-    res.json({
-      channels: Object.entries(CHANNELS).map(([id, label]) => ({ id, label })),
-      reasons: Object.entries(REASONS).map(([id, label]) => ({ id, label })),
-    });
-  });
-
-  api.post('/reports', reportLimit, async (req, res) => {
-    const playground = Boolean(req.actor?.playground);
-    let report;
-    try {
-      report = buildReport(req.body ?? {}, { now: clock(), source: playground ? 'demo' : 'public' });
-    } catch (error) {
-      if (error.status === 422) fail(422, error.message);
-      throw error;
-    }
-    await store.change(playground ? req.actor.workspace : LIVE, (state) => addReport(state, report));
-    res.status(201).json({ report: publicReport(report) });
-  });
-
-  api.get('/reports', async (req, res) => {
-    const actor = requireRole(req, 'admin');
-    const reports = Object.values((await store.read(actor.workspace)).reports ?? {});
-    const counts = reports.reduce((all, report) => ({ ...all, [report.key]: (all[report.key] ?? 0) + (report.status === 'dismissed' ? 0 : 1) }), {});
-    res.json({
-      reports: reports.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .map((report) => ({ ...publicReport(report), matching: counts[report.key] ?? 0 })),
-    });
-  });
-
-  api.post('/reports/:id/review', async (req, res) => {
-    const actor = requireRole(req, 'admin');
-    const id = typeof req.params.id === 'string' && /^[a-f0-9]{12}$/.test(req.params.id) ? req.params.id : fail(404, 'Report not found.');
-    const report = await store.change(actor.workspace, (state) => {
-      try {
-        return reviewReport(state, id, req.body?.decision, clock());
-      } catch (error) {
-        if (error.status === 422) fail(422, error.message);
-        throw error;
-      }
-    });
-    if (!report) fail(404, 'Report not found.');
-    res.json({ report: publicReport(report) });
-  });
-
-  api.post('/advise', adviseLimit, async (req, res) => {
-    if (!advisor) fail(503, 'The offer advisor is not configured on this server.');
-    const { text } = req.body ?? {};
-    const assessment = await assessWithReports(req.actor, { text, sender: req.body?.sender, employer: req.body?.employer });
-    let advice;
-    try {
-      advice = await advisor({ text: text.trim(), assessment });
-    } catch (error) {
-      console.error('Advisor request failed', error.constructor?.name ?? 'Error', error.status ?? '');
-      fail(502, 'The offer advisor is unavailable right now. The rule-based check still works.');
-    }
-    if (!advice) fail(502, 'The offer advisor could not answer this message. The rule-based check still works.');
-    res.json({ advice, assessment: { score: assessment.score, level: assessment.level } });
-  });
-
-  api.post('/assess', assessLimit, async (req, res) => {
-    const { offerCode, verified: ignored, ...input } = req.body ?? {};
-    let receipt = null;
-    if (offerCode !== undefined && offerCode !== null && offerCode !== '') {
-      if (typeof offerCode !== 'string' || offerCode.length > 48) fail(422, 'Enter a valid offer code.');
-      receipt = await receiptFor(offerCode).catch((error) => {
-        if (error instanceof AppError && error.status === 404) return null;
-        throw error;
-      });
-    }
-    const assessment = await assessWithReports(req.actor, input, offerCode, receipt?.result === 'verified');
-    res.json({
-      ...assessment,
-      verification: offerCode ? { code: String(offerCode).trim().toUpperCase(), result: receipt?.result ?? 'not-found' } : null,
-    });
-  });
-
   api.post('/offers', async (req, res) => {
     const actor = requireRole(req, 'recruiter');
     const now = clock();
@@ -541,139 +438,19 @@ export function createApp({
     return publicReceipt(offer, state.members[offer.issuerId], secret, now, workspace !== LIVE);
   }
 
-  api.get('/verify/jwks.json', (_req, res) => {
-    res.json(receiptSigner.jwks);
-  });
-
-  api.get('/verify/:code', verifyLimit, async (req, res) => {
-    const checkedAt = clock();
-    const receipt = await receiptFor(req.params.code, checkedAt);
-    res.json({ receipt, proof: receiptSigner.proof(receipt, checkedAt) });
-  });
-
   function siteOrigin(req) {
     return req.protocol + '://' + req.get('host');
   }
 
-  api.post('/verify/batch', verifyLimit, async (req, res) => {
-    const { codes } = req.body ?? {};
-    if (!Array.isArray(codes) || codes.length === 0) fail(422, 'Enter at least one offer code.');
-    const unique = [...new Set(codes.map((code) => (typeof code === 'string' ? code.trim().toUpperCase() : '')).filter(Boolean))];
-    if (unique.length === 0) fail(422, 'Enter at least one offer code.');
-    if (unique.length > 25) fail(422, 'Verify up to 25 offer codes at a time.');
-    const results = await Promise.all(unique.map(async (code) => {
-      try {
-        const receipt = await receiptFor(code);
-        const { company, title, status, result, issuerVerified, integrityPassed, expiresOn } = receipt;
-        return { code, found: true, result, company, title, status, issuerVerified, integrityPassed, expiresOn };
-      } catch (error) {
-        if (error instanceof AppError && error.status === 404) return { code, found: false, result: 'not-found' };
-        throw error;
-      }
-    }));
-    const summary = results.reduce((counts, item) => ({ ...counts, [item.result]: (counts[item.result] ?? 0) + 1 }), {});
-    res.json({ results, summary, checkedAt: clock().toISOString() });
-  });
-
-  api.get('/verify/:code/badge.svg', verifyLimit, async (req, res) => {
-    const receipt = await receiptFor(req.params.code).catch((error) => {
-      if (error instanceof AppError && error.status === 404) return null;
-      throw error;
-    });
-    res.type('image/svg+xml').send(verificationBadge(receipt?.result ?? 'not-found'));
-  });
-
-  api.get('/verify/:code/qr.svg', verifyLimit, async (req, res) => {
-    const code = codeParam(req.params.code);
-    res.type('image/svg+xml').send(await verificationQr(siteOrigin(req) + '/verify?code=' + encodeURIComponent(code)));
-  });
-
-  api.get('/verify/:code/calendar.ics', verifyLimit, async (req, res) => {
-    const receipt = await receiptFor(req.params.code);
-    if (receipt.status !== 'issued') fail(409, 'Only offers awaiting a reply have a deadline to add.');
-    const origin = siteOrigin(req);
-    let body;
-    try {
-      body = deadlineEvent(receipt, { now: clock(), origin });
-    } catch (error) {
-      if (error.status === 422) fail(422, error.message);
-      throw error;
-    }
-    res.set('Content-Disposition', 'attachment; filename="' + receipt.code + '-deadline.ics"')
-      .type('text/calendar; charset=utf-8').send(body);
-  });
+  const shared = {
+    store, clock, receiptFor, receiptSigner, siteOrigin, codeParam, requireRole, advisor, negotiator,
+    limits: { verifyLimit, assessLimit, adviseLimit, reportLimit },
+  };
+  registerVerificationRoutes(api, shared);
+  registerToolRoutes(api, shared);
 
   api.get('/openapi.json', (req, res) => {
     res.set('Cache-Control', 'public, max-age=300').json(openApiDocument(siteOrigin(req)));
-  });
-
-  api.get('/benchmark/locations', (req, res) => {
-    res.json({ locations: LOCATIONS.map(({ id, label, currency }) => ({ id, label, currency })) });
-  });
-
-  api.post('/benchmark', assessLimit, (req, res) => {
-    try {
-      res.json(benchmarkOffer(req.body ?? {}));
-    } catch (error) {
-      if (error.status === 422) fail(422, error.message);
-      throw error;
-    }
-  });
-
-  api.get('/negotiate/asks', (req, res) => {
-    res.json({ asks: Object.entries(ASKS).map(([id, label]) => ({ id, label })) });
-  });
-
-  api.post('/negotiate', adviseLimit, async (req, res) => {
-    let request;
-    try {
-      request = validateNegotiation(req.body ?? {});
-    } catch (error) {
-      if (error.status === 422) fail(422, error.message);
-      throw error;
-    }
-    let benchmark = null;
-    try {
-      benchmark = benchmarkOffer({ title: request.offer.title, location: request.offer.location, annualPay: request.offer.annualPay, currency: request.offer.currency });
-    } catch {
-      benchmark = null;
-    }
-    let draft = null;
-    let notice = null;
-    if (negotiator) {
-      try {
-        draft = await negotiator(request, benchmark);
-      } catch (error) {
-        console.error('Negotiation draft failed', error.constructor?.name ?? 'Error', error.status ?? '');
-      }
-      if (!draft) notice = 'The writing assistant was unavailable, so this draft uses the built-in template.';
-    }
-    const result = draft
-      ? { source: 'model', ...draft }
-      : { source: 'template', ...templateDraft(request, benchmark), notice };
-    res.json({ ...result, benchmark: benchmark && { position: benchmark.position, band: benchmark.band, location: benchmark.location } });
-  });
-
-  api.post('/compare', assessLimit, async (req, res) => {
-    const { offers, priorities } = req.body ?? {};
-    if (!Array.isArray(offers) || offers.length < 2 || offers.length > 4) fail(422, 'Compare between 2 and 4 offers.');
-    const checked = await Promise.all(offers.map(async (offer) => {
-      if (!offer || typeof offer !== 'object') fail(422, 'Each offer needs a label and annual pay.');
-      const { offerCode, verified: ignored, ...terms } = offer;
-      if (offerCode === undefined || offerCode === null || offerCode === '') return { ...terms, verified: false };
-      if (typeof offerCode !== 'string' || offerCode.length > 48) fail(422, 'Enter a valid offer code.');
-      const receipt = await receiptFor(offerCode).catch((error) => {
-        if (error instanceof AppError && error.status === 404) return null;
-        throw error;
-      });
-      return { ...terms, verified: receipt?.result === 'verified' };
-    }));
-    try {
-      res.json(compareOffers({ offers: checked, priorities }));
-    } catch (error) {
-      if (error.status === 422) fail(422, error.message);
-      throw error;
-    }
   });
 
   api.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
