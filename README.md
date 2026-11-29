@@ -35,6 +35,7 @@ Job offers usually travel as email attachments and chat messages. A candidate ca
 | Compare offers | A candidate ranks 2 to 4 offers by their own priorities (pay, flexibility, growth, verified employer, commute). Offer codes are verified on the server. |
 | Deadline reminders | Any issued offer's public receipt can be added to a calendar as an `.ics` event with alerts one day and two hours before the reply deadline. |
 | CSV export | Recruiters download their offers as CSV with spreadsheet formula prefixes neutralised. |
+| Ask OfferTrust | A chat assistant that reads the question and runs the right checks: it verifies offer codes, scam-checks pasted messages, places pay in a range, and summarises the caller's own offers. Claude drives a tool-use loop when a key is set; a rule-based router answers otherwise. Every tool runs with the caller's own session. |
 | Tamper-evident timeline | Every change to an offer is recorded with who made it and when, and chained with SHA-256. The offer page shows whether the chain is intact and can list every hash. |
 | Verification badges and QR codes | Each receipt has a QR code that opens it and an embeddable SVG badge that always shows the live result. Both print with the offer. |
 | Batch verification | Background-check and HR teams verify up to 25 offer codes at once and download the results as CSV. |
@@ -118,6 +119,12 @@ The public verifier shows only the employer, issuer approval, offer status, and 
 
 `src/reports.js` stores reports per workspace. A company domain is stored as-is. A free email address (Gmail, Outlook and similar) is stored only as a SHA-256 hash with a masked display, so the system can match the same sender later without keeping the address. Notes have email addresses and phone numbers removed. Each workspace keeps at most 500 reports and drops dismissed ones first. When two open reports match a sender, or the admin confirms one, the scam check adds a high-risk "Sender reported by other candidates" signal. Free email domains as a whole are never flagged. Demo workspaces have their own reports, seeded with examples, so demo activity never affects the live workspace.
 
+### Ask OfferTrust
+
+`src/assistant.js` defines four tools (`verify_offer`, `scam_check`, `pay_check`, `my_offers`) and a manual tool-use loop capped at four rounds. `src/routes/assistant.js` binds each tool to the caller's session, so a candidate's assistant sees only that candidate's offer and an anonymous visitor sees no private data. Pasted messages and tool results are marked as untrusted data in the system prompt. If the model is unavailable, refuses, or fails, `routeIntent` picks tools from the message itself: offer codes trigger verification, fee or ID requests trigger the scam check, pay questions with a title and amount (including LPA and monthly figures) trigger the pay check, and questions about "my offers" trigger the summary. Each answer lists the checks that ran and links to the matching page.
+
+The scam check also guards against code reuse: a verified code that belongs to a different employer, or to a demo record, adds a high-risk signal instead of lowering the score, and a verified code lowers the score only slightly while the message still asks for fees or ID details.
+
 ### Pay check and negotiation coach
 
 `src/benchmark.js` maps a job title to one of 13 role families and a location to one of 16 markets, then scales an illustrative pay band by experience. It returns the band, the position (well below to far above), an estimated percentile and tips. Pay far above the band for simple or entry-level work triggers a scam warning. When pay is below the midpoint, the page offers a counter-offer draft with the midpoint as the target.
@@ -138,6 +145,7 @@ The public verifier shows only the employer, issuer approval, offer status, and 
 - `/compare` compare 2 to 4 offers by your own priorities.
 - `/benchmark` pay check against illustrative ranges.
 - `/negotiate` negotiation coach for counter-offers.
+- `/assistant` Ask OfferTrust chat assistant.
 - `/developers` API reference with examples. The machine-readable version is `/api/openapi.json`.
 
 ### API
@@ -180,6 +188,7 @@ JSON, under `/api`. The full, machine-readable description is the OpenAPI 3.1 do
 | POST | `/api/benchmark` | anyone | Place pay in an illustrative band |
 | GET | `/api/negotiate/asks` | anyone | Requests the negotiation coach supports |
 | POST | `/api/negotiate` | anyone | Counter-offer email and talking points (10 requests per 5 minutes) |
+| POST | `/api/assistant` | anyone | Ask OfferTrust conversation turn, with checks run as the caller (30 requests per 5 minutes) |
 | GET | `/api/openapi.json` | anyone | OpenAPI 3.1 document |
 | GET | `/healthz` | anyone | Health check that also confirms storage is reachable |
 
@@ -259,7 +268,7 @@ Environment variables:
 ### Checks
 
 ```bash
-npm test         # 90 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
+npm test         # 106 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
 npm run check    # syntax check of every server, route and client script
 npm audit --omit=dev --audit-level=moderate
 ```
@@ -291,13 +300,15 @@ The Vercel deployment serves the app through the default export in `index.js` an
 | `src/benchmark.js` | Pay check role families, markets and bands |
 | `src/compare.js` | Offer comparison by candidate priorities |
 | `src/negotiate.js` | Negotiation coach validation, template and Claude drafts |
+| `src/assistant.js` | Ask OfferTrust tools, Claude tool-use loop and rule-based router |
+| `src/routes/assistant.js` | Assistant route with tools bound to the caller's session |
 | `src/advisor.js` | Claude offer advisor |
 | `src/calendar.js` | iCalendar reply deadline events |
 | `src/openapi.js` | OpenAPI 3.1 document |
 | `src/store.js` | Store backends: local JSON files or memory, Firestore, Vercel Blob |
 | `public/` | Landing page, workspace page, styles and fonts |
 | `public/app.js` | Workspace shell, client routing and event handlers |
-| `public/js/` | Client modules: `core.js` (state, templating, API client), `offers.js`, `tools.js`, `verification.js`, `developers.js` |
+| `public/js/` | Client modules: `core.js` (state, templating, API client), `offers.js`, `tools.js`, `verification.js`, `developers.js`, `assistant.js` |
 | `test/` | `node:test` suites for the API, each engine, and every route |
 | `render.yaml` | Render Blueprint |
 | `Dockerfile` | Container for Cloud Run |

@@ -17,6 +17,7 @@ export const events = {
 };
 
 export const icons = {
+  spark: '<path d="M12 3v3m0 12v3M3 12h3m12 0h3M6.3 6.3l2.1 2.1m7.2 7.2 2.1 2.1m0-11.4-2.1 2.1m-7.2 7.2-2.1 2.1"/><circle cx="12" cy="12" r="2.5"/>',
   shield: '<path d="m12 2 8 3.5v5.8c0 5.1-3 8.4-8 10.7-5-2.3-8-5.6-8-10.7V5.5L12 2Z"/><path d="m8.5 11.8 2.2 2.3 4.8-4.8"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   file: '<path d="M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9Z"/><path d="M14 2v7h7M8 13h8m-8 4h6"/>',

@@ -115,7 +115,7 @@ test('hiring insights need a recruiter and summarise the demo workspace', async 
 
 test('assistant views serve the application shell', async (t) => {
   const get = await harness(t);
-  for (const view of ['/check', '/insights']) {
+  for (const view of ['/check', '/insights', '/compare', '/benchmark', '/negotiate', '/developers', '/assistant']) {
     const page = await get(view);
     assert.equal(page.status, 200, view);
     assert.match(page.text, /id="app"/, view);

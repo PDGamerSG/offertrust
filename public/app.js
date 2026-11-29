@@ -3,6 +3,7 @@ import { auditView, candidateInbox, dashboard, insightsPage, offerDetail, offerF
 import { adviceView, assessmentView, benchmarkPage, benchmarkView, checkPage, comparePage, comparisonView, negotiatePage, negotiationView, placeBand, scamExample } from './js/tools.js';
 import { batchView, verificationPage } from './js/verification.js';
 import { developersPage } from './js/developers.js';
+import { assistantPage, clearConversation, conversationView, loadConversation, saveConversation } from './js/assistant.js';
 
 function shell(path, content) {
   const actor = state.actor;
@@ -10,7 +11,7 @@ function shell(path, content) {
   const offers = path === '/app' || path.startsWith('/offers');
   const candidate = path === '/candidate' || path === '/offer';
   const review = path === '/review';
-  const label = path === '/developers' ? 'Developer API' : path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
+  const label = path === '/assistant' ? 'Ask OfferTrust' : path === '/developers' ? 'Developer API' : path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
     <div class="layout">
       <aside class="sidebar">
@@ -32,6 +33,7 @@ function shell(path, content) {
           </div>
           <div class="nav-group">
             <p>Assistant</p>
+            ${navLink('/assistant', 'Ask OfferTrust', 'spark', path === '/assistant')}
             ${navLink('/check', 'Scam check', 'radar', path === '/check')}
             ${navLink('/compare', 'Compare offers', 'scale', path === '/compare')}
             ${navLink('/benchmark', 'Pay check', 'coins', path === '/benchmark')}
@@ -105,6 +107,7 @@ async function fetchSession() {
   state.sampleCode = session.sampleCode;
   state.advisorEnabled = Boolean(session.advisorEnabled);
   state.negotiatorEnabled = Boolean(session.negotiatorEnabled);
+  state.assistantModel = Boolean(session.assistantModel);
 }
 
 const roleRoutes = { recruiter: '/offers', candidate: '/candidate', admin: '/review' };
@@ -179,6 +182,8 @@ async function route({ focus = true } = {}) {
       content = checkPage({ offerCode: (new URLSearchParams(location.search).get('code') || '').slice(0, 48) });
     } else if (path === '/compare') {
       content = comparePage();
+    } else if (path === '/assistant') {
+      content = assistantPage();
     } else if (path === '/developers') {
       content = developersPage(await api('/openapi.json'));
     } else if (path === '/negotiate') {
@@ -296,6 +301,16 @@ async function clickAction(control) {
     await setRole(role);
     return navigate(roleRoutes[role]);
   }
+  if (action === 'assistant-suggest') {
+    const form = document.querySelector('[data-form=assistant]');
+    form.elements.message.value = control.dataset.text;
+    form.requestSubmit();
+    return;
+  }
+  if (action === 'assistant-reset') {
+    clearConversation();
+    return route({ focus: false });
+  }
   if (action === 'report-review') {
     const { id, decision } = control.dataset;
     if (decision === 'confirm' && !await confirmAction('Confirm scam report', 'Messages from this sender will show a high-risk warning in every scam check.')) return;
@@ -381,6 +396,13 @@ app.addEventListener('click', async (event) => {
   finally { delete control.dataset.busy; }
 });
 
+app.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.target.matches('[data-enter-submit]')) {
+    event.preventDefault();
+    event.target.form.requestSubmit();
+  }
+});
+
 app.addEventListener('input', (event) => {
   if (event.target.matches('[data-search]')) filteredOffers();
 });
@@ -408,7 +430,31 @@ app.addEventListener('submit', async (event) => {
   const body = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   try {
-    if (kind === 'report') {
+    if (kind === 'assistant') {
+      const text = String(body.message || '').trim();
+      if (!text) return;
+      const messages = loadConversation();
+      messages.push({ role: 'user', content: text });
+      saveConversation();
+      form.reset();
+      const log = document.querySelector('#chat-log');
+      document.querySelector('.chat-empty')?.remove();
+      render(log, conversationView(messages, true));
+      log.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      try {
+        const answer = await api('/assistant', 'POST', { messages: messages.slice(-12).map(({ role, content }) => ({ role, content })) });
+        messages.push({ role: 'assistant', content: answer.reply, toolCalls: answer.toolCalls, actions: answer.actions, source: answer.source, model: answer.model, notice: answer.notice });
+      } catch (failure) {
+        messages.pop();
+        form.elements.message.value = text;
+        throw failure;
+      } finally {
+        saveConversation();
+        render(log, conversationView(messages));
+        log.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+        form.elements.message.focus();
+      }
+    } else if (kind === 'report') {
       const subject = body.subject.trim();
       const payload = { channel: body.channel, reason: body.reason };
       if (/^OT-/i.test(subject)) payload.offerCode = subject.toUpperCase();
