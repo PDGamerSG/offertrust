@@ -268,8 +268,9 @@ Environment variables:
 ### Checks
 
 ```bash
-npm test         # 106 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
+npm test         # 107 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
 npm run check    # syntax check of every server, route and client script
+npm run coverage # same suite with coverage: about 97% of lines and 98% of functions in src/
 npm audit --omit=dev --audit-level=moderate
 ```
 

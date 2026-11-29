@@ -414,3 +414,41 @@ test('Ask OfferTrust uses the model when configured and falls back to rules when
   assert.equal(fallback.source, 'rules');
   assert.match(fallback.notice, /built-in rules/);
 });
+
+test('assistant tools run with the caller\'s session and validate their inputs', async (t) => {
+  let captured;
+  const assistant = async (conversation, tools) => {
+    captured = {
+      verify: await tools.verify_offer({ code: 'OT-SAMPLE-D4A2194F7BC2D0' }),
+      missing: await tools.verify_offer({ code: 'OT-ABCDEF123456-ABCDEF12345678' }),
+      empty: await tools.verify_offer({}),
+      scam: await tools.scam_check({ text: 'Pay a refundable registration fee of Rs 2500 today to confirm your seat.', sender: 'hr.recruit.team@gmail.com', offer_code: 'OT-SAMPLE-D4A2194F7BC2D0' }),
+      pay: await tools.pay_check({ title: 'Product Designer', location: 'Bengaluru', annual_pay: 700000, currency: 'INR', experience_years: 3 }),
+      offers: await tools.my_offers(),
+    };
+    return { reply: 'ok', calls: [], model: 'test-model' };
+  };
+  const base = await appWith(t, { assistant });
+  const ask = (cookie) => fetch(base + '/api/assistant', json({ messages: [{ role: 'user', content: 'Run everything' }] }, cookie));
+
+  await ask();
+  assert.equal(captured.verify.found, true);
+  assert.equal(captured.verify.result, 'verified');
+  assert.deepEqual(captured.missing, { found: false, code: 'OT-ABCDEF123456-ABCDEF12345678' });
+  assert.ok(captured.empty.error);
+  assert.ok(captured.scam.signals.some((signal) => signal.label.includes('demo')));
+  assert.equal(captured.scam.offerCode.result, 'verified');
+  assert.equal(captured.pay.location.id, 'bengaluru');
+  assert.deepEqual(captured.offers, { signedIn: false });
+
+  const login = await fetch(base + '/api/demo', json({ role: 'candidate' }));
+  const candidate = login.headers.get('set-cookie').split(';')[0];
+  await ask(candidate);
+  assert.equal(captured.offers.role, 'candidate');
+  assert.ok(captured.offers.offers.every((offer) => !('candidateEmail' in offer) && !('amount' in offer)));
+  assert.ok(captured.scam.signals.some((signal) => signal.label === 'Sender reported by other candidates'), 'demo reports apply in the demo workspace');
+
+  const admin = (await fetch(base + '/api/demo', json({ role: 'admin' }, candidate))).headers.get('set-cookie').split(';')[0];
+  await ask(admin);
+  assert.equal(captured.offers.role, 'admin');
+});
