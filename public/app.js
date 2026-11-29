@@ -614,7 +614,43 @@ function verificationPage(code, receipt, error) {
           <p role="status">${error || 'Look up an offer code to see employer approval, offer status, and record integrity.'}</p>
         </div>`}
       </section>
-    </div>`;
+    </div>
+    <section class="panel batch-panel" aria-labelledby="batch-title">
+      <div class="panel-head"><div><h2 id="batch-title">Verify many offers at once</h2><p>For background-check and HR teams. Paste up to 25 offer codes, one per line or separated by commas.</p></div></div>
+      <form class="batch-form" data-form="batch">
+        <label for="batch-codes" class="sr-only">Offer codes</label>
+        <textarea id="batch-codes" name="codes" rows="4" required maxlength="1500" spellcheck="false" placeholder="OT-XXXX-XXXX&#10;OT-YYYY-YYYY"></textarea>
+        <p class="form-error" role="alert" hidden></p>
+        <div class="form-actions">
+          ${state.sampleCode && html`<button class="button ghost compact" type="button" data-action="batch-sample">Use sample codes</button>`}
+          <button class="button primary" type="submit">${icon('search', 17)} Verify all</button>
+        </div>
+      </form>
+      <div id="batch-result" aria-live="polite"></div>
+    </section>`;
+}
+
+const resultLabels = {
+  verified: 'Verified', expired: 'Expired', revoked: 'Revoked', 'issuer-unverified': 'Issuer not approved',
+  'integrity-failed': 'Integrity failed', 'not-found': 'Not found',
+};
+
+function batchView(data) {
+  const order = ['verified', 'expired', 'revoked', 'issuer-unverified', 'integrity-failed', 'not-found'];
+  return html`<div class="batch-summary">${order.filter((key) => data.summary[key]).map((key) => html`<span class="result-chip ${key}">${data.summary[key]} ${resultLabels[key]}</span>`)}</div>
+    <div class="table-wrap"><table class="offers-table batch-table"><thead><tr><th scope="col">Offer code</th><th scope="col">Result</th><th scope="col">Employer</th><th scope="col">Role</th><th scope="col">Reply deadline</th></tr></thead>
+    <tbody>${data.results.map((item) => html`<tr>
+      <td><a class="text-link" href="/verify?code=${encodeURIComponent(item.code)}" data-link><code>${item.code}</code></a></td>
+      <td><span class="result-chip ${item.result}">${resultLabels[item.result] ?? item.result}</span></td>
+      <td>${item.company ?? '—'}</td><td>${item.title ?? '—'}</td><td>${item.expiresOn ? date(item.expiresOn) : '—'}</td>
+    </tr>`)}</tbody></table></div>
+    <div class="form-actions"><button class="button secondary compact" type="button" data-action="batch-csv">${icon('file', 16)} Download results as CSV</button></div>`;
+}
+
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+  return '"' + text.replace(/"/g, '""') + '"';
 }
 
 function authPage(register) {
@@ -825,6 +861,22 @@ async function clickAction(control) {
     await setRole(role);
     return navigate(roleRoutes[role]);
   }
+  if (action === 'batch-sample') {
+    const field = document.querySelector('#batch-codes');
+    field.value = [state.sampleCode, 'OT-ABCDEF123456-ABCDEF12345678'].join('\n');
+    return field.focus();
+  }
+  if (action === 'batch-csv' && state.lastBatch) {
+    const rows = [['code', 'result', 'company', 'title', 'status', 'expiresOn'],
+      ...state.lastBatch.results.map((item) => [item.code, item.result, item.company, item.title, item.status, item.expiresOn])];
+    const blob = new Blob([rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' });
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'offertrust-verification.csv' });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    return;
+  }
   if (action === 'audit') {
     const { audit } = await api('/offers/' + encodeURIComponent(code) + '/audit');
     render(control.closest('.audit-body'), auditView(audit));
@@ -913,7 +965,12 @@ app.addEventListener('submit', async (event) => {
   const body = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   try {
-    if (kind === 'compare') {
+    if (kind === 'batch') {
+      const codes = String(body.codes || '').split(/[\s,;]+/).map((code) => code.trim()).filter(Boolean);
+      const data = await api('/verify/batch', 'POST', { codes });
+      state.lastBatch = data;
+      render(document.querySelector('#batch-result'), batchView(data));
+    } else if (kind === 'compare') {
       const data = new FormData(form);
       const offers = [0, 1, 2, 3].map((index) => {
         const label = String(data.get('label-' + index) || '').trim();

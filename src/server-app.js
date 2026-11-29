@@ -1,6 +1,8 @@
 import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   AppError, DEMO_CANDIDATE, LIVE, SAMPLE, appendEvent, checkPassword, codePattern, displayStatus,
@@ -19,6 +21,16 @@ const sessionName = 'offertrust_session';
 const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
 const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare'];
+
+const assets = ['app.js', 'styles.css', 'features.css', 'landing.js', 'landing.css'];
+
+function versionedPages() {
+  const hash = createHash('sha256');
+  for (const asset of assets) hash.update(readFileSync(web + asset));
+  const version = hash.digest('hex').slice(0, 12);
+  return Object.fromEntries(['index.html', 'app.html']
+    .map((page) => [page, readFileSync(web + page, 'utf8').replace(/\?v=[\w-]+/g, '?v=' + version)]));
+}
 
 function limited(limit, windowMs) {
   return rateLimit({
@@ -91,6 +103,7 @@ export function createApp({
 }) {
   if (!store || typeof secret !== 'string' || secret.length < 32) throw new Error('Configure a store and an APP_SECRET with at least 32 characters.');
   const api = express.Router();
+  const pages = versionedPages();
   const authLimit = limited(24, 15 * 60 * 1000);
   const demoLimit = limited(45, 5 * 60 * 1000);
   const verifyLimit = limited(120, 5 * 60 * 1000);
@@ -432,6 +445,26 @@ export function createApp({
     return req.protocol + '://' + req.get('host');
   }
 
+  api.post('/verify/batch', verifyLimit, async (req, res) => {
+    const { codes } = req.body ?? {};
+    if (!Array.isArray(codes) || codes.length === 0) fail(422, 'Enter at least one offer code.');
+    const unique = [...new Set(codes.map((code) => (typeof code === 'string' ? code.trim().toUpperCase() : '')).filter(Boolean))];
+    if (unique.length === 0) fail(422, 'Enter at least one offer code.');
+    if (unique.length > 25) fail(422, 'Verify up to 25 offer codes at a time.');
+    const results = await Promise.all(unique.map(async (code) => {
+      try {
+        const receipt = await receiptFor(code);
+        const { company, title, status, result, issuerVerified, integrityPassed, expiresOn } = receipt;
+        return { code, found: true, result, company, title, status, issuerVerified, integrityPassed, expiresOn };
+      } catch (error) {
+        if (error instanceof AppError && error.status === 404) return { code, found: false, result: 'not-found' };
+        throw error;
+      }
+    }));
+    const summary = results.reduce((counts, item) => ({ ...counts, [item.result]: (counts[item.result] ?? 0) + 1 }), {});
+    res.json({ results, summary, checkedAt: clock().toISOString() });
+  });
+
   api.get('/verify/:code/badge.svg', verifyLimit, async (req, res) => {
     const receipt = await receiptFor(req.params.code).catch((error) => {
       if (error instanceof AppError && error.status === 404) return null;
@@ -497,10 +530,10 @@ export function createApp({
   });
   app.use(express.static(web, { index: false, maxAge: '1h' }));
   app.get('/', (req, res) => {
-    res.set('Cache-Control', 'no-cache').sendFile(web + 'index.html');
+    res.set('Cache-Control', 'no-cache').type('html').send(pages['index.html']);
   });
   app.get([...views, '/offers/:code', '/offers/:code/edit'], (req, res) => {
-    res.set('Cache-Control', 'no-cache').sendFile(web + 'app.html');
+    res.set('Cache-Control', 'no-cache').type('html').send(pages['app.html']);
   });
   app.use((req, res) => res.status(404).type('text').send('Page not found.'));
   app.use((error, req, res, next) => {

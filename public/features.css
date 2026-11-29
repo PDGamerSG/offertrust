@@ -26,3 +26,18 @@
 .qr-panel p { margin: 0; font-size: 13px; color: var(--muted, #647087); }
 @media (max-width: 660px) { .receipt-share { flex-direction: column; align-items: flex-start; } }
 @media print { .qr-panel { break-inside: avoid; border: 0; box-shadow: none; } }
+
+/* Batch verification */
+.batch-panel { margin-top: 20px; }
+.batch-form { padding: 0 20px 4px; display: grid; gap: 10px; }
+.batch-form textarea { width: 100%; font: 500 13px/1.6 ui-monospace, 'SF Mono', Menlo, monospace; text-transform: uppercase; resize: vertical; }
+#batch-result { padding: 0 20px 20px; display: grid; gap: 12px; }
+#batch-result:empty { display: none; }
+.batch-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+.result-chip { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #f1f3f8; color: #4f5d78; white-space: nowrap; }
+.result-chip.verified { background: #e8f6ee; color: #1f7a4a; }
+.result-chip.expired, .result-chip.issuer-unverified { background: #fff5e6; color: #9a5b00; }
+.result-chip.revoked, .result-chip.integrity-failed { background: #fdecec; color: #b42318; }
+.batch-table code { font-size: 12px; }
+.batch-table th:first-child, .batch-table td:first-child { padding-left: 12px; }
+.batch-panel .table-wrap { border: 1px solid var(--line, #e0e5ef); border-radius: 8px; }

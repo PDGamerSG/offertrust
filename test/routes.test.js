@@ -239,3 +239,27 @@ test('receipts expose a live badge and a QR code as SVG', async (t) => {
   assert.match(qr.text, /^<svg/);
   assert.equal((await get('/api/verify/not-a-code/qr.svg')).status, 404);
 });
+
+test('batch verification checks many codes, dedupes, and caps the list', async (t) => {
+  const get = await harness(t);
+  const session = JSON.parse((await get('/api/session')).text);
+  const result = await get('/api/verify/batch', json({ codes: [session.sampleCode, session.sampleCode.toLowerCase(), 'OT-ABCDEF123456-ABCDEF12345678', 'junk'] }));
+  assert.equal(result.status, 200);
+  const body = JSON.parse(result.text);
+  assert.equal(body.results.length, 3);
+  assert.equal(body.summary.verified, 1);
+  assert.equal(body.summary['not-found'], 2);
+  assert.ok(body.results.every((item) => !('candidateName' in item) && !('amount' in item)));
+  const tooMany = Array.from({ length: 26 }, (_, index) => 'OT-ABCDEF123456-ABCDEF123456' + String(index).padStart(2, '0'));
+  assert.equal((await get('/api/verify/batch', json({ codes: tooMany }))).status, 422);
+  assert.equal((await get('/api/verify/batch', json({ codes: [] }))).status, 422);
+});
+
+test('pages reference assets with a content hash version', async (t) => {
+  const get = await harness(t);
+  for (const page of ['/', '/app']) {
+    const html = (await get(page)).text;
+    assert.doesNotMatch(html, /\?v=dev/, page);
+    assert.match(html, /\?v=[a-f0-9]{12}"/, page);
+  }
+});
