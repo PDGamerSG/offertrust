@@ -1,0 +1,16 @@
+/* Audit chain */
+.timeline-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.timeline-head h2 { margin: 0; }
+.audit-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+.audit-chip.ok { background: #e8f6ee; color: #1f7a4a; }
+.audit-chip.bad { background: #fdecec; color: #b42318; }
+.audit-chip.neutral { background: #f1f3f8; color: #4f5d78; }
+.audit-details { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--line, #e0e5ef); border-radius: 8px; background: #f8faff; font-size: 13px; }
+.audit-details summary { cursor: pointer; font-weight: 600; color: var(--ink, #182138); }
+.audit-details p { margin: 8px 0; color: var(--text, #42516b); }
+.audit-chain { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.audit-chain li { display: flex; gap: 10px; align-items: center; }
+.audit-chain div { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.audit-index { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #edf2ff; color: #2541c4; font-size: 11px; font-weight: 700; flex: none; }
+.audit-chain code, .audit-head code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; color: #4f5d78; }
+.audit-head { font-size: 12px; color: var(--muted, #647087); }

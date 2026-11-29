@@ -205,3 +205,22 @@ test('the advisor returns a structured explanation from the configured model', a
   assert.ok(calls[0].assessment.signals.length > 0);
   assert.equal((await fetch(base + '/api/advise', json({ text: 'short' }))).status, 422);
 });
+
+async function demoCookie(get, role = 'recruiter') {
+  const login = await get('/api/demo', json({ role }));
+  return login.headers.get('set-cookie').split(';')[0];
+}
+
+test('offer reads include an audit summary and the full hash chain is available', async (t) => {
+  const get = await harness(t);
+  const cookie = await demoCookie(get);
+  const { offers } = JSON.parse((await get('/api/offers', { headers: { Cookie: cookie } })).text);
+  const code = offers.find((offer) => offer.status !== 'draft').code;
+  const detail = JSON.parse((await get('/api/offers/' + code, { headers: { Cookie: cookie } })).text);
+  assert.equal(detail.audit.recorded, true);
+  assert.equal(detail.audit.intact, true);
+  const chain = JSON.parse((await get('/api/offers/' + code + '/audit', { headers: { Cookie: cookie } })).text);
+  assert.equal(chain.audit.entries.length, detail.audit.events);
+  assert.equal(chain.audit.head, detail.audit.head);
+  assert.equal((await get('/api/offers/' + code + '/audit')).status, 401);
+});

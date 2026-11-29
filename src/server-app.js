@@ -11,6 +11,7 @@ import { assessOffer } from './assess.js';
 import { offerInsights } from './insights.js';
 import { compareOffers } from './compare.js';
 import { deadlineEvent } from './calendar.js';
+import { auditReport } from './audit.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
@@ -69,8 +70,13 @@ function offerView(offer, now) {
   return { ...offer, status: displayStatus(offer, now) };
 }
 
+function auditSummary(offer) {
+  const report = auditReport(offer);
+  return { recorded: report.recorded, intact: report.intact, head: report.head, events: report.entries.length };
+}
+
 function offerOutput(offer, actor, state, now, secret) {
-  const response = { offer: offerView(offer, now) };
+  const response = { offer: offerView(offer, now), audit: auditSummary(offer) };
   if (actor.role === 'recruiter' && ['issued', 'accepted', 'declined'].includes(response.offer.status)
       && state.members[offer.issuerId]?.status === 'verified' && equal(offer.fingerprint, fingerprint(secret, offer))) {
     response.invite = inviteFor(secret, offer);
@@ -334,6 +340,15 @@ export function createApp({
     res.json(offerOutput(offer, actor, state, clock(), secret));
   });
 
+  api.get('/offers/:code/audit', async (req, res) => {
+    const actor = requireRole(req, 'recruiter', 'candidate');
+    const code = codeParam(req.params.code);
+    const state = await store.read(actor.workspace);
+    const offer = state.offers[code];
+    if (!canView(offer, actor, state)) fail(404, 'This offer is unavailable.');
+    res.json({ audit: auditReport(offer) });
+  });
+
   api.put('/offers/:code', async (req, res) => {
     const actor = requireRole(req, 'recruiter');
     const code = codeParam(req.params.code);
@@ -393,7 +408,7 @@ export function createApp({
     }
     const actor = { id: 'invite', role: 'candidate', workspace, playground: false, offerCode: code };
     setSession(res, actor);
-    res.json({ actor: await identity(actor), offer: offerView(offer, clock()) });
+    res.json({ actor: await identity(actor), offer: offerView(offer, clock()), audit: auditSummary(offer) });
   });
 
   async function receiptFor(value) {

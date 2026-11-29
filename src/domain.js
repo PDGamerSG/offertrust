@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { extendChain } from './audit.js';
 
 const derive = promisify(scrypt);
 const textEncoder = new TextEncoder();
@@ -129,7 +130,9 @@ export function displayStatus(offer, now) {
 }
 
 export function appendEvent(offer, type, actor, now) {
-  offer.events.push({ type, by: actor, at: now.toISOString() });
+  const event = { type, by: actor, at: now.toISOString() };
+  offer.events.push(event);
+  extendChain(offer, event);
 }
 
 export function publicMember(member) {

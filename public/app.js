@@ -443,15 +443,36 @@ function offerForm(offer) {
     </form>`;
 }
 
-function timeline(offer) {
-  return html`<section class="panel timeline-panel"><h2>Offer activity</h2><ol class="timeline">
+function auditChip(audit) {
+  if (!audit) return null;
+  if (!audit.recorded) return html`<span class="audit-chip neutral">${icon('fingerprint', 14)} Chain not recorded</span>`;
+  return audit.intact
+    ? html`<span class="audit-chip ok">${icon('fingerprint', 14)} Timeline intact</span>`
+    : html`<span class="audit-chip bad">${icon('warning', 14)} Timeline altered</span>`;
+}
+
+function auditView(report) {
+  return html`<ol class="audit-chain">${report.entries.map((entry) => html`<li>
+    <span class="audit-index">${entry.index + 1}</span>
+    <div><strong>${events[entry.type] ?? entry.type}</strong><code title="${entry.hash}">${entry.hash.slice(0, 16)}…</code></div>
+  </li>`)}</ol>
+  <p class="audit-head">Chain head <code>${report.head.slice(0, 24)}…</code>${report.recorded ? html` · ${report.intact ? 'matches the stored head' : 'does not match the stored head'}` : ''}</p>`;
+}
+
+function timeline(offer, audit) {
+  return html`<section class="panel timeline-panel"><div class="timeline-head"><h2>Offer activity</h2>${auditChip(audit)}</div>
+  ${audit?.recorded && html`<details class="audit-details" data-audit="${offer.code}"><summary>How this timeline is protected</summary>
+    <p>Each event is chained to the previous one with SHA-256. Editing, removing, or reordering any event changes every hash after it, so the stored chain head no longer matches.</p>
+    <div class="audit-body"><button class="button secondary compact" type="button" data-action="audit" data-code="${offer.code}">${icon('fingerprint', 16)} Show hash chain</button></div>
+  </details>`}
+  <ol class="timeline">
     ${offer.events.map((event) => html`<li><span class="timeline-icon">${icon(event.type === 'created' || event.type === 'updated' ? 'pen' : 'check', 15)}</span>
       <div><strong>${events[event.type]}</strong><p>${event.by} · <time datetime="${event.at}">${date(event.at, true)} UTC</time></p></div></li>`)}
     ${offer.status === 'expired' && html`<li><span class="timeline-icon">${icon('clock', 15)}</span><div><strong>Reply deadline passed</strong><p>${date(offer.expiresOn)} · 23:59 UTC</p></div></li>`}
   </ol></section>`;
 }
 
-function offerDetail(offer, invite) {
+function offerDetail(offer, invite, audit) {
   const candidate = state.actor.role === 'candidate';
   const isDraft = offer.status === 'draft';
   const active = offer.status === 'issued';
@@ -488,7 +509,7 @@ function offerDetail(offer, invite) {
           <button type="button" class="button primary full" data-action="copy" data-copy="${privateUrl}">${icon('lock', 17)} Copy private invitation</button>
           <button type="button" class="button secondary full" data-action="copy" data-copy="${location.origin + verificationUrl}">${icon('link', 17)} Copy public receipt</button>
         </section>`}
-        ${timeline(offer)}
+        ${timeline(offer, audit)}
       </div>
     </div>`;
 }
@@ -667,10 +688,10 @@ async function route({ focus = true } = {}) {
         const accepted = await api('/invite', 'POST', invite);
         state.actor = accepted.actor;
         updatePath('/offer', true);
-        content = offerDetail(accepted.offer);
+        content = offerDetail(accepted.offer, undefined, accepted.audit);
       } else if (path === '/offer' && state.actor?.offerCode) {
-        const { offer } = await api('/offers/' + state.actor.offerCode);
-        content = offerDetail(offer);
+        const { offer, audit } = await api('/offers/' + state.actor.offerCode);
+        content = offerDetail(offer, undefined, audit);
       } else {
         const offers = state.actor?.role === 'candidate' ? (await api('/offers')).offers : [];
         content = candidateInbox(offers);
@@ -695,10 +716,10 @@ async function route({ focus = true } = {}) {
       if (!state.actor) content = accessPage('Private offer');
       else {
         const [, , code, suffix] = path.split('/');
-        const { offer, invite } = await api('/offers/' + encodeURIComponent(code));
+        const { offer, invite, audit } = await api('/offers/' + encodeURIComponent(code));
         if (suffix === 'edit') {
           content = state.actor.issuerStatus === 'verified' && offer.status === 'draft' ? offerForm(offer) : accessPage('Draft editing');
-        } else content = offerDetail(offer, invite);
+        } else content = offerDetail(offer, invite, audit);
       }
     } else content = messagePage('Page unavailable', 'Open a page from the navigation menu.');
   } catch (error) {
@@ -788,6 +809,11 @@ async function clickAction(control) {
   if (action === 'role') {
     await setRole(role);
     return navigate(roleRoutes[role]);
+  }
+  if (action === 'audit') {
+    const { audit } = await api('/offers/' + encodeURIComponent(code) + '/audit');
+    render(control.closest('.audit-body'), auditView(audit));
+    return;
   }
   if (action === 'advise') {
     const box = control.closest('#advisor-box');
