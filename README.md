@@ -1,31 +1,76 @@
 # OfferTrust
 
-OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review terms and respond through private invitations, and anyone can check an offer code on a public receipt without seeing the candidate's identity or salary.
+**Solo project**
 
-Built for **PromptWars**: **OfferTrust – A Transparent and Verified Recruitment Offer Portal**.
+- Aditya Arnav
 
-- Live demo: https://offertrust-promptwars.onrender.com
+Live link: [offertrust-promptwars.onrender.com](https://offertrust-promptwars.onrender.com/)
+
+<p align="center">
+  <img src="docs/images/hero.png" width="760"
+       alt="OfferTrust landing page with the headline 'Every job offer, with a receipt.' above three cards: a recruiter's issued offer, a candidate's private invitation, and a verified public receipt">
+</p>
+
+OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review the terms and respond through private invitations, and anyone can check an offer code on a public receipt without seeing the candidate's identity or salary. Job seekers can also paste any offer message into a scam check that scores it for common fraud signs, and recruiters get hiring insights that point to offers needing attention. It was built for **PromptWars**, for the challenge **OfferTrust – A Transparent and Verified Recruitment Offer Portal**, in the recruitment and HR trust vertical.
+
+This repository holds the Node.js and Express server, the offer rules and signing logic, the rule-based scam check, the hiring insights, three storage backends (local JSON files, Google Cloud Firestore, Vercel Blob), the landing page and the single-page workspace, the test suite, and the deployment files for Render, Cloud Run and Vercel.
+
 - Repository: https://github.com/PDGamerSG/offertrust
-
-## Chosen vertical
-
-Recruitment and HR trust, through the OfferTrust challenge.
 
 ## Problem
 
 Job offers usually travel as email attachments and chat messages. A candidate cannot easily confirm who issued an offer, whether the terms were changed after sending, or whether it is still open. Fake offers from impersonated employers are a common recruitment scam. Hiring teams have no shared record of what was offered and how the candidate answered.
 
-## Approach and logic
+## Features
+
+| Feature | What it does |
+| --- | --- |
+| Issuer review | An admin approves, rejects or suspends recruiters based on their employer claim and evidence. Offers from an issuer that is not approved stop verifying. |
+| Signed offers | Issuing an offer locks its terms and stores an HMAC-SHA256 fingerprint of them. |
+| Private candidate decisions | A candidate opens a private invitation link that signs them into that one offer, where they accept or decline. |
+| Public verifier | Anyone enters an offer code and sees the employer, issuer approval, offer status and fingerprint. Name, email, pay and notes stay hidden. |
+| Scam check | Anyone pastes an offer message and gets a risk score from 0 to 100, a verdict, the warning signs found with the text that triggered them, and advice. Nothing is stored. |
+| Hiring insights | A recruiter sees offer totals, acceptance rate, median reply time, offers expiring within 7 days, and ranked next steps. |
+| Activity timeline | Every change to an offer is recorded with who made it and when. |
+| Demo workspaces | A visitor can start an isolated, fictional workspace as recruiter, candidate or admin, with up to 100 offers. |
+
+## How it works
 
 Each decision is tied to a role and checked on the server.
+
+```mermaid
+flowchart TB
+  visitor["Visitor<br/>browser"]
+  subgraph web["Web app · Node.js and Express 5"]
+    direction LR
+    pages["Pages<br/>public/index.html, public/app.html"] --> api["JSON API<br/>src/server-app.js"]
+    api --> rules["Offer rules and signing<br/>src/domain.js"]
+    api --> assess["Scam check<br/>src/assess.js"]
+    api --> insights["Hiring insights<br/>src/insights.js"]
+  end
+  store[("Store<br/>src/store.js<br/>members and offers per workspace")]
+  files["Local JSON files<br/>data/"]
+  fs["Google Cloud Firestore"]
+  blob["Vercel Blob"]
+
+  visitor --> pages
+  rules --> store
+  store -.-> files
+  store -.-> fs
+  store -.-> blob
+```
+
+The browser loads the landing page or the workspace, and the workspace calls the JSON API under `/api`. The API checks the session cookie, the role and ownership, then applies the offer rules, which compute and recheck the HMAC fingerprint. The scam check scores pasted text in memory and saves nothing. When an offer code is given, it reads that offer to verify it. Hiring insights read the recruiter's offers and summarize them. State is read and written per workspace through one store interface. The store saves to local JSON files by default, to Firestore when `OFFERTRUST_STORE=firestore`, and to Vercel Blob when the app runs on Vercel. [The architecture notes](docs/ARCHITECTURE.md) have the request flow, the data model and the deployment targets.
+
+### Roles
 
 - **Recruiter** registers with an employer claim and evidence. Once approved, the recruiter drafts an offer, edits it while it is a draft, and issues it. Issuing locks the terms and signs them. The recruiter can revoke an open offer.
 - **Candidate** opens a private invitation link from the recruiter. The link signs them into that one offer only, where they can accept or decline.
 - **Admin** reviews employer claims and approves, rejects, or suspends issuers. Offers from an issuer that is not approved no longer verify.
 
-Offer state machine:
+### Offer state machine
 
-```
+```text
 draft -> issued -> accepted
                 -> declined
                 -> expired   (issued and past its response date)
@@ -38,15 +83,25 @@ When an offer is issued, the server computes an HMAC-SHA256 fingerprint of the t
 
 The public verifier shows only the employer, issuer approval, offer status, and fingerprint. Candidate name, email, pay, and notes stay private.
 
-## How the solution works
+### Scam check
 
-Pages:
+`src/assess.js` runs 16 rules over the pasted text and the optional sender, role, employer and pay. Thirteen rules add risk: upfront fees, requests for bank or ID details, crypto or gift card payment, chat-only interviews, pressure to act fast, a free email sender for a named employer, a sender domain that does not match the employer, unrealistic pay, selection without an interview, a vague role, shouty formatting, requests for secrecy, and shortened links. Three rules lower risk: an offer code that passes OfferTrust verification, a sender on the employer's own domain, and a described formal hiring process. The server checks the offer code with the same logic as the public verifier, and the response says whether the code was verified, not found, expired, revoked, from an unapproved issuer, or failed its integrity check. The score is clamped to 0 to 100. A score of 60 or more is high risk, 30 or more is medium, and lower is low.
 
-- `/` landing page.
+### Hiring insights
+
+`src/insights.js` counts the recruiter's offers by status and works out the acceptance rate and the median hours to a reply. It lists offers that expire within 7 days and ranks nudges: offers about to expire, two or more declines, issued offers with no reply after 5 days, and drafts older than 3 days.
+
+### Pages
+
+- `/` landing page, with a live scam check widget (`#scam-check`).
 - `/app` the application (offers, new offer, candidate view, issuer review, sign in, register).
 - `/verify` public offer verifier. Accepts a receipt link or an offer code.
+- `/check` scam check for any offer message.
+- `/insights` hiring insights for recruiters. The offers dashboard also shows the top nudges.
 
-API (JSON, under `/api`):
+### API
+
+JSON, under `/api`:
 
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
@@ -59,12 +114,25 @@ API (JSON, under `/api`):
 | POST | `/api/recruiters/:id/review` | admin | Approve or reject an issuer |
 | GET | `/api/offers` | recruiter, candidate | List visible offers |
 | POST | `/api/offers` | approved recruiter | Create a draft |
+| GET | `/api/offers/export` | recruiter | Download visible offers as CSV |
 | GET | `/api/offers/:code` | recruiter, candidate | Read one offer |
 | PUT | `/api/offers/:code` | approved recruiter | Edit a draft |
 | POST | `/api/offers/:code/actions` | recruiter, candidate | `issue`, `revoke`, `accept`, or `decline` |
 | POST | `/api/invite` | candidate | Exchange a private invitation for a session |
 | GET | `/api/verify/:code` | anyone | Public receipt for an offer code |
-| GET | `/healthz` | anyone | Health check |
+| POST | `/api/assess` | anyone | Score pasted offer text for scam signs, with an optional offer code to verify (60 requests per 5 minutes) |
+| GET | `/api/insights` | recruiter | Offer totals, rates, expiring offers and nudges |
+| GET | `/healthz` | anyone | Health check that also confirms storage is reachable |
+
+## Screenshots
+
+Taken from the live site at 1440 × 900 in headless Chromium.
+
+<p align="center">
+  <img src="docs/images/verify.png" width="860"
+       alt="The Verify an offer page: an offer code field with a Verify offer button on the left and an empty verification result panel on the right">
+  <br><em>The public verifier. Anyone can check an offer code here before acting on an offer.</em>
+</p>
 
 ## Security
 
@@ -72,10 +140,11 @@ API (JSON, under `/api`):
 - Sessions are HMAC-signed, HTTP-only, SameSite=Lax cookies that expire after 12 hours.
 - Passwords are hashed with scrypt. Comparisons use constant-time checks.
 - API writes reject cross-origin requests and non-JSON bodies. Request bodies are capped at 16 KB.
-- Rate limits apply to sign-in, demo, verification, and the API as a whole.
+- Rate limits apply to sign-in, demo, verification, the scam check, and the API as a whole.
 - Helmet sets a strict Content Security Policy (self only, no framing), `nosniff`, and `no-referrer`.
 - Private invitation secrets travel in the URL fragment, so they are not sent to the server in request logs.
 - Store writes are conditional, so two competing decisions cannot both commit.
+- The CSV export prefixes cells that start with `=`, `+`, `-`, `@`, tab or carriage return with a quote, so a spreadsheet does not run them as formulas.
 
 ## Accessibility
 
@@ -83,15 +152,78 @@ API (JSON, under `/api`):
 - Full keyboard navigation with visible focus styles.
 - Layouts adapt to small screens. Issued terms can be printed.
 
-## Testing
+## Tech stack
 
-```sh
-npm test         # node:test suite: API workflows, roles, receipts, routes, security headers
+| Component | Purpose | License |
+| --- | --- | --- |
+| Node.js 22 or newer | Runtime | MIT |
+| Express 5 | HTTP server and routing | MIT |
+| express-rate-limit | Rate limits on sign-in, demo, verification and the API | MIT |
+| Helmet | Security headers and Content Security Policy | MIT |
+| @google-cloud/firestore | Optional store for Cloud Run | Apache-2.0 |
+| @vercel/blob | Store when deployed on Vercel | Apache-2.0 |
+| Manrope | Interface font, bundled in `public/fonts/` | SIL Open Font License 1.1 |
+
+## Quick start
+
+You need Node.js 22 or newer.
+
+```bash
+git clone https://github.com/PDGamerSG/offertrust.git
+cd offertrust
+npm ci
+npm start               # http://localhost:8080
+```
+
+Records and a generated signing key are saved in the gitignored `data/` directory. Use `npm run dev` to restart on file changes with demo workspaces turned on.
+
+Environment variables:
+
+- `APP_SECRET` signing key of at least 32 characters. Required in hosted environments.
+- `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters) enable the live admin account.
+- `DEMO_ENABLED=false` turns off demo workspaces.
+- `DATA_DIR` folder for local JSON records. Defaults to `data`.
+- `OFFERTRUST_STORE=firestore` stores records in Firestore. `FIRESTORE_DATABASE` picks a named database.
+- `PORT` listening port. Defaults to 8080.
+
+### Checks
+
+```bash
+npm test         # node:test suite: API workflows, roles, receipts, scam check, insights, routes, security headers
 npm run check    # syntax check of the server and client scripts
 npm audit --omit=dev --audit-level=moderate
 ```
 
-Tests start the app on a random local port with an in-memory store and a fixed clock.
+Tests start the app on a random local port with an in-memory store and a fixed clock. GitHub Actions runs all three commands on every push to `main` and on pull requests (`.github/workflows/checks.yml`).
+
+### Deploy
+
+Live on Render: https://offertrust-promptwars.onrender.com
+
+The `render.yaml` Blueprint deploys a web service from `main` with a persistent disk for `data/`. Render generates `APP_SECRET` and the admin password. Read the admin password from the service environment when you need the live review workspace. The service uses `/healthz` for health checks.
+
+A Dockerfile (Cloud Run with Firestore) and Vercel support (Vercel Blob, through the default export in `index.js`) are also included as alternative targets.
+
+## Repository map
+
+| Path | What it holds |
+| --- | --- |
+| `index.js` | Entry point. Picks the store, reads environment variables, starts the server |
+| `src/server-app.js` | Express app: security headers, rate limits, sessions, API routes, pages, health check |
+| `src/domain.js` | Roles, offer states, fingerprints, public receipts and demo data |
+| `src/assess.js` | Scam check rules, scoring, verdict and advice |
+| `src/insights.js` | Hiring insights and nudges |
+| `src/store.js` | Store backends: local JSON files or memory, Firestore, Vercel Blob |
+| `public/` | Landing page, workspace page, client scripts, styles and fonts |
+| `test/` | `node:test` suites for the API and the routes |
+| `render.yaml` | Render Blueprint |
+| `Dockerfile` | Container for Cloud Run |
+| `.github/workflows/checks.yml` | CI checks |
+| `SUBMISSION.md` | PromptWars submission copy |
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md): how the parts fit together, the request flow, the data model and the deployment targets.
 
 ## Assumptions
 
@@ -100,31 +232,15 @@ Tests start the app on a random local port with an in-memory store and a fixed c
 - The demo uses fictional people and companies in an isolated workspace with up to 100 offers.
 - Changing the signing key invalidates existing receipts and invitations.
 
-## Run locally
+## Known limits
 
-Use Node.js 22 or newer.
+- There is no email delivery. Recruiters must send each private invitation link themselves.
+- Issuer approval depends on one admin account reading the evidence by hand. There is no automated check of employer domains.
+- Rotating `APP_SECRET` breaks every existing receipt, invitation and session.
+- The local JSON store keeps one file per workspace and queues writes in memory, so it suits a single server instance, not a cluster.
+- The scam check is keyword and pattern rules on English text. It can miss new scam wording and can flag honest offers.
+## License
 
-```sh
-npm ci
-npm start
-```
+Apache License 2.0. See [LICENSE](LICENSE). The Manrope font is included under the [SIL Open Font License](public/fonts/OFL.txt).
 
-Open http://localhost:8080. Records and a generated signing key are saved in the gitignored `data/` directory.
-
-Environment variables:
-
-- `APP_SECRET` signing key of at least 32 characters. Required in hosted environments.
-- `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters) enable the live admin account.
-- `DEMO_ENABLED=false` turns off demo workspaces.
-
-## Deploy (Render)
-
-Live: https://offertrust-promptwars.onrender.com
-
-The `render.yaml` Blueprint deploys a web service with a persistent disk for `data/`. Render generates `APP_SECRET` and the admin password. Read the admin password from the service environment when you need the live review workspace. The service exposes `/healthz` for health checks.
-
-A Dockerfile (Cloud Run with Firestore) and Vercel configuration (Vercel Blob) are also included as alternative targets.
-
-## Credits
-
-The server entry point and container setup were adapted from Google's Apache-licensed [Node.js Cloud Run starter](https://github.com/GoogleCloudPlatform/nodejs-docs-samples/tree/d31fbe042125fd50a0dbed5d4988ca6777988076/run/helloworld). The Manrope font is included under the SIL Open Font License. [Project license](LICENSE) · [Font license](public/fonts/OFL.txt)
+The server entry point and container setup were adapted from Google's Apache-licensed [Node.js Cloud Run starter](https://github.com/GoogleCloudPlatform/nodejs-docs-samples/tree/d31fbe042125fd50a0dbed5d4988ca6777988076/run/helloworld).

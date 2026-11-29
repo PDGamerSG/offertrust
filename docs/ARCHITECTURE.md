@@ -1,0 +1,169 @@
+# Architecture
+
+OfferTrust is one Node.js process. It serves two static pages and a JSON API, applies the offer rules on the server, and keeps state in one of three storage backends.
+
+## Parts
+
+```mermaid
+flowchart LR
+  entry["Entry point<br/>index.js"]
+  app["Express app<br/>src/server-app.js"]
+  domain["Offer rules and signing<br/>src/domain.js"]
+  assess["Scam check<br/>src/assess.js"]
+  insights["Hiring insights<br/>src/insights.js"]
+  store["Store interface<br/>src/store.js"]
+  landing["Landing page<br/>public/index.html, landing.js"]
+  workspace["Workspace<br/>public/app.html, app.js"]
+
+  entry --> app
+  entry --> store
+  app --> domain
+  app --> assess
+  app --> insights
+  app --> store
+  landing -- "fetch /api/assess" --> app
+  app --> landing
+  app --> workspace
+  workspace -- "fetch /api" --> app
+```
+
+`index.js` reads the environment, chooses a store, creates or reads the signing key, and builds the app with `createApp` (`index.js:35-50`). `src/server-app.js` holds the middleware, the API router and the page routes. `src/domain.js` holds the roles, offer states, fingerprints and receipt shaping. `src/assess.js` and `src/insights.js` are pure functions with no storage access. The browser code in `public/app.js` and the landing widget in `public/landing.js` call the API.
+
+Sources: `index.js`, `src/server-app.js`, `src/domain.js`, `src/assess.js`, `src/insights.js`, `src/store.js`, `public/`.
+
+## Scam check
+
+`POST /api/assess` validates the body (`text` of 20 to 6000 characters, optional `sender`, `role`, `employer`, `salary` and `offerCode`), then `assessOffer` runs every rule in `RULES` (`src/assess.js:90`). Each matching rule adds its weight and an evidence snippet of up to 80 characters. Positive rules have negative weights. The sum is clamped to 0 to 100 and mapped to a level: 60 or more is high, 30 or more is medium (`src/assess.js:196`). The route has its own limit of 60 requests per 5 minutes (`src/server-app.js:88`) and stores nothing.
+
+The route ignores any `verified` field the client sends. When `offerCode` is present (a string of up to 48 characters), the route passes it to `receiptFor`, the same helper behind `GET /api/verify/:code` (`src/server-app.js:375`). The verified signal applies only when the receipt result is `verified`. The response adds `verification: { code, result }`, where `result` is `verified`, `issuer-unverified`, `expired`, `revoked`, `integrity-failed` or `not-found`. It is `null` when no code was sent.
+
+Sources: `src/assess.js`, `src/server-app.js:260`, `src/server-app.js:375`.
+
+## Hiring insights
+
+`GET /api/insights` needs a recruiter session. It reads the workspace, keeps the offers the recruiter may view, and passes them to `offerInsights` (`src/server-app.js:230`). The function returns counts by status, the acceptance rate, the median hours from issue to reply, offers expiring within 7 days, and nudges in this order: expiring offers, two or more declines, issued offers with no reply after 5 days, drafts older than 3 days. With nothing to flag it returns one all-clear nudge.
+
+Sources: `src/insights.js:48`, `src/server-app.js:230`.
+
+## Context
+
+```mermaid
+flowchart LR
+  recruiter["Recruiter"]
+  candidate["Candidate"]
+  admin["Admin"]
+  public["Anyone with an offer code"]
+  app["OfferTrust"]
+  storage[("Storage<br/>JSON files, Firestore or Vercel Blob")]
+
+  recruiter -- "drafts, issues, revokes" --> app
+  candidate -- "accepts or declines" --> app
+  admin -- "reviews issuers" --> app
+  public -- "verifies a code" --> app
+  app --> storage
+```
+
+There are no outside services besides the storage backend. Recruiters send private invitation links to candidates through their own channel.
+
+Sources: `src/domain.js:10`, `src/server-app.js`.
+
+## Request flow: a candidate accepts an offer
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as API (src/server-app.js)
+  participant D as Rules (src/domain.js)
+  participant S as Store (src/store.js)
+
+  B->>A: POST /api/invite (secret from URL fragment)
+  A->>S: read workspace
+  A->>D: check invitation HMAC against signed offer
+  A-->>B: session cookie scoped to one offer
+  B->>A: POST /api/offers/:code/actions {action: "accept"}
+  A->>S: change workspace (conditional write)
+  S->>D: recheck fingerprint, status and issuer approval
+  D-->>S: offer.status = accepted, event added
+  S-->>A: saved
+  A-->>B: updated offer
+```
+
+Every action recomputes the HMAC-SHA256 fingerprint of the terms. A record changed outside the app fails this check. Store writes are conditional, so two competing decisions cannot both commit.
+
+Sources: `src/server-app.js`, `src/domain.js:113` (fingerprint), `src/domain.js:132` (activity events), `src/store.js`.
+
+## Data model
+
+Each workspace is one document with two maps. The live workspace is `PUBLIC` (`src/domain.js:6`). Demo workspaces use a random 12-character hex id (`src/server-app.js:13`).
+
+```mermaid
+erDiagram
+  WORKSPACE ||--o{ MEMBER : "members"
+  WORKSPACE ||--o{ OFFER : "offers"
+  MEMBER ||--o{ OFFER : "issues"
+  OFFER ||--o{ EVENT : "events"
+
+  MEMBER {
+    string id
+    string name
+    string email
+    string company
+    string evidence
+    string status "pending, verified, rejected"
+    string reviewNote
+    string createdAt
+    string reviewedAt
+  }
+  OFFER {
+    string code
+    string issuerId
+    string company
+    string title
+    string status "draft, issued, accepted, declined, revoked"
+    string issuedAt
+    string expiresOn
+    string fingerprint
+  }
+  EVENT {
+    string type
+    string by
+    string at
+  }
+```
+
+`expired` is not stored. It is computed when an issued offer is past its response date (`src/domain.js:127`). Suspending an approved issuer in the admin view sets its status to `rejected` (`src/server-app.js:207`).
+
+Sources: `src/store.js:6`, `src/domain.js`.
+
+## Storage backends
+
+| Backend | When it is used | Source |
+| --- | --- | --- |
+| Local JSON files | Default. One file per workspace in `DATA_DIR` (default `data/`), written atomically through a temp file | `src/store.js:8` |
+| In memory | Tests, when no directory is given | `src/store.js:8` |
+| Google Cloud Firestore | `OFFERTRUST_STORE=firestore`, required on Cloud Run | `src/store.js:59`, `index.js:32` |
+| Vercel Blob | Running on Vercel | `src/store.js:84`, `index.js:36` |
+
+## Deployment
+
+```mermaid
+flowchart LR
+  repo["GitHub<br/>main branch"]
+  render["Render web service<br/>render.yaml"]
+  disk[("Render disk<br/>data/")]
+  run["Cloud Run<br/>Dockerfile"]
+  fs[("Firestore")]
+  vercel["Vercel<br/>index.js default export"]
+  blob[("Vercel Blob")]
+
+  repo --> render
+  render --> disk
+  repo -.-> run
+  run -.-> fs
+  repo -.-> vercel
+  vercel -.-> blob
+```
+
+Render is the live target. It deploys from `main`, mounts a 1 GB disk for `data/`, and generates `APP_SECRET` and the admin password. Cloud Run and Vercel are alternative targets, drawn dashed. Hosted environments refuse to start without `APP_SECRET` (`index.js:33`). The `/healthz` route checks that storage is reachable and returns 503 when it is not.
+
+Sources: `render.yaml`, `Dockerfile`, `index.js`, `src/server-app.js:332`.
