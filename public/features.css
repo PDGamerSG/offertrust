@@ -111,3 +111,28 @@ form[data-form=negotiate] textarea[name=notes] { min-height: 84px; }
 .activity-dot.issued { background: #3155ed; }
 .activity-dot.accepted { background: #1f7a4a; }
 .activity-dot.declined, .activity-dot.revoked { background: #b42318; }
+
+/* Developer API */
+.dev-examples, .api-group { margin-bottom: 20px; }
+.example-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 20px 20px; }
+.example { border: 1px solid var(--line, #e0e5ef); border-radius: 10px; overflow: hidden; background: #fff; min-width: 0; }
+.example-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line, #e0e5ef); background: #f8faff; }
+.example-head h3 { margin: 0; font-size: 13px; }
+.example pre { margin: 0; padding: 12px; overflow-x: auto; background: #101828; color: #e4e9f5; font: 12px/1.6 ui-monospace, 'SF Mono', Menlo, monospace; white-space: pre; }
+.endpoint-list { list-style: none; margin: 0; padding: 0 20px 16px; display: grid; }
+.endpoint-list li { display: grid; grid-template-columns: 64px minmax(180px, 300px) 1fr auto; gap: 12px; align-items: baseline; padding: 10px 0; border-top: 1px solid #eef1f7; font-size: 14px; }
+.endpoint-list code { font: 500 13px ui-monospace, 'SF Mono', Menlo, monospace; overflow-wrap: anywhere; color: var(--ink, #182138); }
+.endpoint-summary { color: var(--text, #42516b); }
+.endpoint-summary small { display: block; color: var(--muted, #647087); font-size: 12px; }
+.method { justify-self: start; padding: 2px 7px; border-radius: 5px; font: 700 11px ui-monospace, Menlo, monospace; background: #edf2ff; color: #2541c4; }
+.method.post { background: #e8f6ee; color: #1f7a4a; }
+.method.put { background: #fff5e6; color: #9a5b00; }
+.endpoint-auth { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #9a5b00; white-space: nowrap; }
+.endpoint-auth.public { color: #1f7a4a; }
+@media (max-width: 960px) {
+  .example-grid { grid-template-columns: 1fr; }
+  .endpoint-list li { grid-template-columns: 56px 1fr; }
+  .endpoint-summary, .endpoint-auth { grid-column: 2; }
+}
+.example { display: flex; flex-direction: column; }
+.example pre { flex: 1; }

@@ -33,6 +33,7 @@ const icons = {
   chart: '<path d="M4 20V4m0 16h16"/><path d="m8 15 4-4 3 3 5-6"/>',
   radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18 6"/>',
   scale: '<path d="M12 3v18M5 7h14M7 7l-3 7a3.5 3.5 0 0 0 6 0Zm10 0-3 7a3.5 3.5 0 0 0 6 0ZM8 21h8"/>',
+  code: '<path d="m8 8-5 4 5 4m8-8 5 4-5 4M14 4l-4 16"/>',
   flag: '<path d="M5 21V4m0 0h11l-1.5 4L16 12H5"/>',
   message: '<path d="M4 5h16v11H8l-4 4Z"/><path d="M8 9h8M8 12h5"/>',
   coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7M3 11v4c0 1.7 2.7 3 6 3 1 0 2-.1 2.8-.4"/><circle cx="17" cy="16" r="4"/>',
@@ -123,7 +124,7 @@ function shell(path, content) {
   const offers = path === '/app' || path.startsWith('/offers');
   const candidate = path === '/candidate' || path === '/offer';
   const review = path === '/review';
-  const label = path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
+  const label = path === '/developers' ? 'Developer API' : path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
     <div class="layout">
       <aside class="sidebar">
@@ -141,6 +142,7 @@ function shell(path, content) {
           <div class="nav-group">
             <p>Verification</p>
             ${navLink('/verify', 'Verify an offer', 'shield', path === '/verify')}
+            ${navLink('/developers', 'Developer API', 'code', path === '/developers')}
           </div>
           <div class="nav-group">
             <p>Assistant</p>
@@ -491,6 +493,41 @@ function negotiationView(result) {
     <div><h3>If they call instead</h3><ul class="advice talking">${result.talkingPoints.map((point) => html`<li>${point}</li>`)}</ul></div>
     ${result.benchmark && result.benchmark.position !== 'unknown' && html`<p class="band-context">Pay check: ${positionLabels[result.benchmark.position]} for ${result.benchmark.location.label} (${money2(result.benchmark.band.p25, result.benchmark.band.currency)} to ${money2(result.benchmark.band.p75, result.benchmark.band.currency)}, illustrative).</p>`}
   </section>`;
+}
+
+function developersPage(spec) {
+  const groups = spec.tags.map((tag) => ({
+    ...tag,
+    operations: Object.entries(spec.paths).flatMap(([path, operations]) => Object.entries(operations)
+      .filter(([, operation]) => operation.tags.includes(tag.name))
+      .map(([method, operation]) => ({ method, path, ...operation }))),
+  }));
+  const origin = location.origin;
+  const sample = state.sampleCode ?? 'OT-SAMPLE-D4A2194F7BC2D0';
+  const examples = [
+    ['Verify an offer', `curl ${origin}/api/verify/${sample}`],
+    ['Verify many offers', `curl -X POST ${origin}/api/verify/batch \\\n  -H 'Content-Type: application/json' \\\n  -d '{"codes":["${sample}"]}'`],
+    ['Score a message for scam signals', `curl -X POST ${origin}/api/assess \\\n  -H 'Content-Type: application/json' \\\n  -d '{"text":"Pay a refundable registration fee to confirm your seat today.","sender":"hr.team@gmail.com"}'`],
+    ['Embed a live badge', `<a href="${origin}/verify?code=${sample}"><img src="${origin}/api/verify/${sample}/badge.svg" alt="OfferTrust verification status" height="22"></a>`],
+  ];
+  return html`
+    ${pageHeading('Developer API', 'Build OfferTrust checks into job boards, HR systems, and background-check tools. Public endpoints need no key.',
+      html`<a class="button secondary" href="/api/openapi.json" download="offertrust-openapi.json">${icon('file', 17)} OpenAPI 3.1 document</a>`)}
+    <section class="panel dev-examples" aria-labelledby="examples-title">
+      <div class="panel-head"><div><h2 id="examples-title">Quick start</h2><p>Copy a request and run it from a terminal.</p></div></div>
+      <div class="example-grid">${examples.map(([title, snippet]) => html`<div class="example">
+        <div class="example-head"><h3>${title}</h3><button class="button ghost compact" type="button" data-action="copy" data-copy="${snippet}">Copy</button></div>
+        <pre><code>${snippet}</code></pre></div>`)}</div>
+    </section>
+    ${groups.map((group) => html`<section class="panel api-group" aria-labelledby="group-${group.name.replace(/\W+/g, '-')}">
+      <div class="panel-head"><div><h2 id="group-${group.name.replace(/\W+/g, '-')}">${group.name}</h2><p>${group.description}</p></div></div>
+      <ul class="endpoint-list">${group.operations.map((operation) => html`<li>
+        <span class="method ${operation.method}">${operation.method.toUpperCase()}</span>
+        <code>${operation.path}</code>
+        <span class="endpoint-summary">${operation.summary}${operation.description ? html` <small>${operation.description}</small>` : ''}</span>
+        ${operation.security ? html`<span class="endpoint-auth">${icon('lock', 13)} Session</span>` : html`<span class="endpoint-auth public">Public</span>`}
+      </li>`)}</ul>
+    </section>`)}`;
 }
 
 function checkPage(prefill = {}) {
@@ -963,6 +1000,8 @@ async function route({ focus = true } = {}) {
       content = checkPage({ offerCode: (new URLSearchParams(location.search).get('code') || '').slice(0, 48) });
     } else if (path === '/compare') {
       content = comparePage();
+    } else if (path === '/developers') {
+      content = developersPage(await api('/openapi.json'));
     } else if (path === '/negotiate') {
       const query = new URLSearchParams(location.search);
       const prefill = Object.fromEntries(['title', 'company', 'location', 'annualPay', 'currency', 'targetPay', 'candidateName']

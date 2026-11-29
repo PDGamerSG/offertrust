@@ -356,3 +356,19 @@ test('recruiters see recent activity across their offers, newest first', async (
   const candidate = await demoCookie(get, 'candidate');
   assert.equal((await get('/api/activity', { headers: { Cookie: candidate } })).status, 403);
 });
+
+test('the OpenAPI document covers every API route', async (t) => {
+  const app = createApp({ store: createStore(), secret, demoEnabled: true });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const spec = await (await fetch('http://127.0.0.1:' + server.address().port + '/api/openapi.json')).json();
+  assert.equal(spec.openapi, '3.1.0');
+  const documented = new Set(Object.entries(spec.paths).flatMap(([path, operations]) => Object.keys(operations).map((method) => method + ' ' + path)));
+  const actual = app.locals.apiRoutes.map(([method, path]) => method + ' ' + path.replace(/:(\w+)/g, '{$1}'));
+  assert.ok(actual.length > 30);
+  const missing = actual.filter((route) => !documented.has(route));
+  assert.deepEqual(missing, []);
+  const stale = [...documented].filter((route) => !actual.includes(route) && route !== 'get /healthz');
+  assert.deepEqual(stale, []);
+});

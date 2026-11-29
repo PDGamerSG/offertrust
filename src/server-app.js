@@ -20,12 +20,13 @@ import { ASKS, templateDraft, validateNegotiation } from './negotiate.js';
 import {
   CHANNELS, REASONS, addReport, buildReport, demoReports, publicReport, reportKeys, reputation, reputationSignal, reviewReport,
 } from './reports.js';
+import { openApiDocument } from './openapi.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
 const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
-const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare', '/benchmark', '/negotiate'];
+const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare', '/benchmark', '/negotiate', '/developers'];
 
 const assets = ['app.js', 'styles.css', 'features.css', 'landing.js', 'landing.css'];
 
@@ -569,6 +570,10 @@ export function createApp({
       .type('text/calendar; charset=utf-8').send(body);
   });
 
+  api.get('/openapi.json', (req, res) => {
+    res.set('Cache-Control', 'public, max-age=300').json(openApiDocument(siteOrigin(req)));
+  });
+
   api.get('/benchmark/locations', (req, res) => {
     res.json({ locations: LOCATIONS.map(({ id, label, currency }) => ({ id, label, currency })) });
   });
@@ -639,6 +644,8 @@ export function createApp({
   });
 
   api.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
+  app.locals.apiRoutes = api.stack.filter((layer) => layer.route)
+    .flatMap((layer) => Object.keys(layer.route.methods).map((method) => [method, '/api' + layer.route.path]));
   app.use('/api', api);
   app.get('/healthz', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
