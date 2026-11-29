@@ -121,7 +121,11 @@ export function fingerprint(secret, offer) {
 }
 
 export function inviteFor(secret, offer) {
-  return sign(secret, 'invite-v1', offer.code + ':' + offer.issuedAt);
+  const version = offer.inviteVersion ?? 0;
+  const material = version === 0
+    ? offer.code + ':' + offer.issuedAt
+    : offer.code + ':' + offer.issuedAt + ':' + version;
+  return sign(secret, 'invite-v1', material);
 }
 
 export function displayStatus(offer, now) {
@@ -129,8 +133,8 @@ export function displayStatus(offer, now) {
   return offer.status;
 }
 
-export function appendEvent(offer, type, actor, now) {
-  const event = { type, by: actor, at: now.toISOString() };
+export function appendEvent(offer, type, actor, now, reason) {
+  const event = { type, by: actor, at: now.toISOString(), ...(reason && { reason }) };
   offer.events.push(event);
   extendChain(offer, event);
 }

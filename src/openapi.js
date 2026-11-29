@@ -101,6 +101,12 @@ export function openApiDocument(serverUrl = '/') {
         get: operation('Offers', 'Read one offer with its audit summary and, for recruiters, the private invitation', { auth: true, params: code }),
         put: operation('Offers', 'Edit a draft offer', { auth: true, params: code, request: { $ref: '#/components/schemas/Terms' } }),
       },
+      '/api/offers/{code}/invite/rotate': { post: operation('Offers', 'Replace the private invitation and end sessions opened with the previous link', {
+        auth: true, params: code, limit: '24 requests per 15 minutes', request: { type: 'object', maxProperties: 0 },
+        response: { type: 'object', required: ['offer', 'audit', 'invite'], properties: {
+          offer: { $ref: '#/components/schemas/Offer' }, audit: open, invite: { type: 'string' },
+        } },
+      }) },
       '/api/offers/{code}/audit': { get: operation('Offers', 'Full SHA-256 hash chain of the offer timeline', { auth: true, params: code }) },
       '/api/offers/{code}/actions': { post: operation('Offers', 'Issue, revoke, accept, or decline an offer', { auth: true, params: code, request: { type: 'object', required: ['action'], properties: { action: { enum: ['issue', 'revoke', 'accept', 'decline'] } } } }) },
       '/api/activity': { get: operation('Offers', 'Recent events across the recruiter\'s offers', { auth: true, params: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }] }) },

@@ -156,6 +156,7 @@ JSON, under `/api`. The full, machine-readable description is the OpenAPI 3.1 do
 | PUT | `/api/offers/:code` | approved recruiter | Edit a draft |
 | POST | `/api/offers/:code/actions` | recruiter, candidate | `issue`, `revoke`, `accept`, or `decline` |
 | POST | `/api/invite` | candidate | Exchange a private invitation for a session |
+| POST | `/api/offers/:code/invite/rotate` | owning, approved recruiter | Replace a private invitation and invalidate sessions opened with a previous link |
 | GET | `/api/verify/:code` | anyone | Public receipt for an offer code |
 | POST | `/api/assess` | anyone | Score pasted offer text for scam signs, with an optional offer code to verify (60 requests per 5 minutes) |
 | GET | `/api/insights` | recruiter | Offer totals, rates, expiring offers and nudges |

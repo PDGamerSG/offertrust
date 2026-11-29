@@ -82,7 +82,8 @@ function canView(offer, actor, state) {
   if (actor.role === 'recruiter') return offer.issuerId === actor.id;
   return !['draft', 'revoked'].includes(offer.status)
     && state.members[offer.issuerId]?.status === 'verified'
-    && (actor.offerCode === offer.code || (actor.playground && offer.candidateEmail === DEMO_CANDIDATE));
+    && ((actor.offerCode === offer.code && (actor.inviteVersion ?? 0) === (offer.inviteVersion ?? 0))
+      || (actor.playground && offer.candidateEmail === DEMO_CANDIDATE));
 }
 
 function offerView(offer, now) {
@@ -486,6 +487,29 @@ export function createApp({
     res.json(response);
   });
 
+  api.post('/offers/:code/invite/rotate', authLimit, async (req, res) => {
+    const actor = requireRole(req, 'recruiter');
+    const code = codeParam(req.params.code);
+    const now = clock();
+    const result = await store.change(actor.workspace, (state) => {
+      const offer = state.offers[code];
+      if (!canView(offer, actor, state)) fail(404, 'This offer is unavailable.');
+      recruiterMember(state, actor);
+      const status = displayStatus(offer, now);
+      if (!['issued', 'accepted', 'declined'].includes(status)) {
+        fail(409, 'Only a live offer can rotate its invitation.');
+      }
+      if (!equal(offer.fingerprint, fingerprint(secret, offer))) {
+        fail(409, 'This offer failed its integrity check.');
+      }
+      offer.inviteVersion = (offer.inviteVersion ?? 0) + 1;
+      offer.rotatedAt = now.toISOString();
+      appendEvent(offer, 'updated', 'Recruiter', now, 'invite-rotated');
+      return offerOutput(offer, actor, state, now, secret);
+    });
+    res.json(result);
+  });
+
   api.post('/invite', authLimit, async (req, res) => {
     const { code: raw, token } = req.body ?? {};
     const code = codeParam(raw);
@@ -493,13 +517,15 @@ export function createApp({
     if (workspace === 'SAMPLE' || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) fail(404, 'This private invite is unavailable.');
     const state = await store.read(workspace);
     const offer = state.offers[code];
-    if (!offer || ['draft', 'revoked'].includes(offer.status) || state.members[offer.issuerId]?.status !== 'verified'
+    const now = clock();
+    if (!offer || !['issued', 'accepted', 'declined'].includes(displayStatus(offer, now))
+        || state.members[offer.issuerId]?.status !== 'verified'
         || !equal(offer.fingerprint, fingerprint(secret, offer)) || !equal(token, inviteFor(secret, offer))) {
       fail(404, 'This private invite is unavailable.');
     }
-    const actor = { id: 'invite', role: 'candidate', workspace, playground: false, offerCode: code };
+    const actor = { id: 'invite', role: 'candidate', workspace, playground: false, offerCode: code, inviteVersion: offer.inviteVersion ?? 0 };
     setSession(res, actor);
-    res.json({ actor: await identity(actor), offer: offerView(offer, clock()), audit: auditSummary(offer) });
+    res.json({ actor: await identity(actor), offer: offerView(offer, now), audit: auditSummary(offer) });
   });
 
   async function receiptFor(value) {

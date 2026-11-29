@@ -3,10 +3,12 @@ import { createHash } from 'node:crypto';
 const GENESIS = 'offertrust-audit-v1';
 
 function digest(previous, event) {
+  const fields = [event.type, event.by, event.at];
+  if (event.reason !== undefined) fields.push(event.reason);
   return createHash('sha256')
     .update(previous)
     .update('\n')
-    .update(JSON.stringify([event.type, event.by, event.at]))
+    .update(JSON.stringify(fields))
     .digest('hex');
 }
 
@@ -28,7 +30,10 @@ export function auditReport(offer) {
   let previous = seedHash(offer.code);
   const entries = (offer.events ?? []).map((event, index) => {
     previous = digest(previous, event);
-    return { index, type: event.type, by: event.by, at: event.at, hash: previous };
+    return {
+      index, type: event.type, by: event.by, at: event.at,
+      ...(event.reason !== undefined && { reason: event.reason }), hash: previous,
+    };
   });
   const recorded = typeof offer.auditHead === 'string';
   return {
