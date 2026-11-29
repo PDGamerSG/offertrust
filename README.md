@@ -11,9 +11,9 @@ Live link: [offertrust.pallabdas.me](https://offertrust.pallabdas.me/)
        alt="OfferTrust landing page with the headline 'Every job offer, with a receipt.' above three cards: a recruiter's issued offer, a candidate's private invitation, and a verified public receipt">
 </p>
 
-OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review the terms and respond through private invitations, and anyone can check an offer code on a public receipt without seeing the candidate's identity or salary. Job seekers can also paste any offer message into a scam check that scores it for common fraud signs, and recruiters get hiring insights that point to offers needing attention. It was built for **PromptWars**, for the challenge **OfferTrust – A Transparent and Verified Recruitment Offer Portal**, in the recruitment and HR trust vertical.
+OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review the terms and respond through private invitations, and anyone can check an offer code on a public receipt without seeing the candidate's identity or salary. Job seekers get a toolkit around the offer: a scam check that learns from other candidates' reports, a pay check against typical ranges, offer comparison, and a negotiation coach. Recruiters get hiring insights, an activity feed, QR codes and live verification badges, and every offer timeline is chained so edits cannot go unnoticed. Background-check teams can verify offers in bulk or through a documented API. It was built for **PromptWars**, for the challenge **OfferTrust – A Transparent and Verified Recruitment Offer Portal**, in the recruitment and HR trust vertical.
 
-This repository holds the Node.js and Express server, the offer rules and signing logic, the rule-based scam check, the hiring insights, three storage backends (local JSON files, Google Cloud Firestore, Vercel Blob), the landing page and the single-page workspace, the test suite, and the deployment files for Render, Cloud Run and Vercel.
+This repository holds the Node.js and Express server, the offer rules and signing logic, the candidate and recruiter tools, three storage backends (local JSON files, Google Cloud Firestore, Vercel Blob), the landing page and the single-page workspace, the test suite, and the deployment files for Render, Cloud Run and Vercel.
 
 - Repository: https://github.com/PDGamerSG/offertrust
 
@@ -35,7 +35,15 @@ Job offers usually travel as email attachments and chat messages. A candidate ca
 | Compare offers | A candidate ranks 2 to 4 offers by their own priorities (pay, flexibility, growth, verified employer, commute). Offer codes are verified on the server. |
 | Deadline reminders | Any issued offer's public receipt can be added to a calendar as an `.ics` event with alerts one day and two hours before the reply deadline. |
 | CSV export | Recruiters download their offers as CSV with spreadsheet formula prefixes neutralised. |
-| Activity timeline | Every change to an offer is recorded with who made it and when. |
+| Tamper-evident timeline | Every change to an offer is recorded with who made it and when, and chained with SHA-256. The offer page shows whether the chain is intact and can list every hash. |
+| Verification badges and QR codes | Each receipt has a QR code that opens it and an embeddable SVG badge that always shows the live result. Both print with the offer. |
+| Batch verification | Background-check and HR teams verify up to 25 offer codes at once and download the results as CSV. |
+| Community scam reports | Anyone can report a scam sender, website or offer code. Two open reports, or one confirmed by the admin, add a high-risk signal to every later scam check for that sender. |
+| Pay check | A candidate sees where an offer sits against illustrative pay ranges for the role family, city and experience, with negotiation tips and a scam warning for unrealistic pay. |
+| Negotiation coach | A candidate picks what to ask for and gets a ready-to-send counter-offer email with talking points. Claude writes it when a key is set; a built-in template writes it otherwise. |
+| Recruiter activity feed | The dashboard lists the latest events across all offers, next to ranked next steps. |
+| Developer API | Every route is described in an OpenAPI 3.1 document at `/api/openapi.json`, and `/developers` lists them with copyable examples. |
+| Dark theme | The workspace follows the system light or dark setting, and supports forced-colors mode. |
 | Demo workspaces | A visitor can start an isolated, fictional workspace as recruiter, candidate or admin, with up to 100 offers. |
 
 ## How it works
@@ -52,6 +60,8 @@ flowchart TB
     api --> assess["Scam check<br/>src/assess.js"]
     api --> insights["Hiring insights<br/>src/insights.js"]
     api --> advisor["Offer advisor<br/>src/advisor.js"]
+    api --> tools["Candidate tools<br/>benchmark.js, compare.js, negotiate.js"]
+    api --> trust["Trust layer<br/>audit.js, badge.js, reports.js"]
   end
   store[("Store<br/>src/store.js<br/>members and offers per workspace")]
   files["Local JSON files<br/>data/"]
@@ -62,6 +72,8 @@ flowchart TB
   visitor --> pages
   rules --> store
   advisor -.-> claude
+  tools -.-> claude
+  trust --> store
   store -.-> files
   store -.-> fs
   store -.-> blob
@@ -94,6 +106,20 @@ The public verifier shows only the employer, issuer approval, offer status, and 
 
 `src/assess.js` runs 16 rules over the pasted text and the optional sender, role, employer and pay. Thirteen rules add risk: upfront fees, requests for bank or ID details, crypto or gift card payment, chat-only interviews, pressure to act fast, a free email sender for a named employer, a sender domain that does not match the employer, unrealistic pay, selection without an interview, a vague role, shouty formatting, requests for secrecy, and shortened links. Three rules lower risk: an offer code that passes OfferTrust verification, a sender on the employer's own domain, and a described formal hiring process. The server checks the offer code with the same logic as the public verifier, and the response says whether the code was verified, not found, expired, revoked, from an unapproved issuer, or failed its integrity check. The score is clamped to 0 to 100. A score of 60 or more is high risk, 30 or more is medium, and lower is low.
 
+### Tamper-evident timeline
+
+`src/audit.js` chains every offer event: each hash is SHA-256 of the previous hash and the event, starting from a seed derived from the offer code. `appendEvent` in `src/domain.js` updates the stored chain head. Reading an offer recomputes the chain, so editing, removing, or reordering any event shows as an altered timeline. Offers saved before the chain existed report it as not recorded and start a chain on their next event.
+
+### Community scam reports
+
+`src/reports.js` stores reports per workspace. A company domain is stored as-is. A free email address (Gmail, Outlook and similar) is stored only as a SHA-256 hash with a masked display, so the system can match the same sender later without keeping the address. Notes have email addresses and phone numbers removed. Each workspace keeps at most 500 reports and drops dismissed ones first. When two open reports match a sender, or the admin confirms one, the scam check adds a high-risk "Sender reported by other candidates" signal. Free email domains as a whole are never flagged. Demo workspaces have their own reports, seeded with examples, so demo activity never affects the live workspace.
+
+### Pay check and negotiation coach
+
+`src/benchmark.js` maps a job title to one of 13 role families and a location to one of 16 markets, then scales an illustrative pay band by experience. It returns the band, the position (well below to far above), an estimated percentile and tips. Pay far above the band for simple or entry-level work triggers a scam warning. When pay is below the midpoint, the page offers a counter-offer draft with the midpoint as the target.
+
+`src/negotiate.js` validates the offer and the asks, then either sends them to Claude as tagged data with instructions to treat the candidate's notes as data, or fills a built-in template. If the model fails or refuses, the server falls back to the template and says so.
+
 ### Hiring insights
 
 `src/insights.js` counts the recruiter's offers by status and works out the acceptance rate and the median hours to a reply. It lists offers that expire within 7 days and ranks nudges: offers about to expire, two or more declines, issued offers with no reply after 5 days, and drafts older than 3 days.
@@ -106,10 +132,13 @@ The public verifier shows only the employer, issuer approval, offer status, and 
 - `/check` scam check for any offer message.
 - `/insights` hiring insights for recruiters. The offers dashboard also shows the top nudges.
 - `/compare` compare 2 to 4 offers by your own priorities.
+- `/benchmark` pay check against illustrative ranges.
+- `/negotiate` negotiation coach for counter-offers.
+- `/developers` API reference with examples. The machine-readable version is `/api/openapi.json`.
 
 ### API
 
-JSON, under `/api`:
+JSON, under `/api`. The full, machine-readable description is the OpenAPI 3.1 document at `/api/openapi.json`; a test fails if any route is missing from it.
 
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
@@ -133,6 +162,20 @@ JSON, under `/api`:
 | POST | `/api/advise` | anyone | Claude explanation and draft reply for a pasted offer (10 requests per 5 minutes, 503 when no API key) |
 | POST | `/api/compare` | anyone | Rank 2 to 4 offers by priorities; optional offer codes verified on the server |
 | GET | `/api/verify/:code/calendar.ics` | anyone | Reply deadline as an iCalendar event (issued offers only) |
+| POST | `/api/verify/batch` | anyone | Verify up to 25 offer codes at once |
+| GET | `/api/verify/:code/badge.svg` | anyone | Live verification badge for embedding |
+| GET | `/api/verify/:code/qr.svg` | anyone | QR code that opens the receipt |
+| GET | `/api/offers/:code/audit` | recruiter, candidate | Full hash chain of the offer timeline |
+| GET | `/api/activity` | recruiter | Recent events across the recruiter's offers |
+| GET | `/api/reports/options` | anyone | Channels and reasons for scam reports |
+| POST | `/api/reports` | anyone | Report a scam sender, website or offer code (10 requests per 15 minutes) |
+| GET | `/api/reports` | admin | Scam report queue |
+| POST | `/api/reports/:id/review` | admin | Confirm, dismiss or reopen a report |
+| GET | `/api/benchmark/locations` | anyone | Markets covered by the pay check |
+| POST | `/api/benchmark` | anyone | Place pay in an illustrative band |
+| GET | `/api/negotiate/asks` | anyone | Requests the negotiation coach supports |
+| POST | `/api/negotiate` | anyone | Counter-offer email and talking points (10 requests per 5 minutes) |
+| GET | `/api/openapi.json` | anyone | OpenAPI 3.1 document |
 | GET | `/healthz` | anyone | Health check that also confirms storage is reachable |
 
 ## Screenshots
@@ -155,13 +198,21 @@ Taken from the Render mirror at 1440 × 900 in headless Chromium.
 - Helmet sets a strict Content Security Policy (self only, no framing), `nosniff`, and `no-referrer`.
 - Private invitation secrets travel in the URL fragment, so they are not sent to the server in request logs.
 - Store writes are conditional, so two competing decisions cannot both commit.
+- Offer timelines are chained with SHA-256, so an edited, removed, or reordered event is visible on the offer page.
+- Scam reports keep free email addresses only as hashes, and strip email addresses and phone numbers from notes. Admins confirm or dismiss reports before a single report can raise a warning.
+- Text sent to Claude is wrapped in tags and the system prompt treats it as untrusted data. The API key stays on the server and is read from the environment only.
+- QR codes encode only http and https links built from a validated offer code.
+- Asset URLs carry a content hash computed at startup, so browsers never mix a new page with an old script after a deploy.
 - The CSV export prefixes cells that start with `=`, `+`, `-`, `@`, tab or carriage return with a quote, so a spreadsheet does not run them as formulas.
 
 ## Accessibility
 
 - Semantic landmarks and headings, with labeled form fields and clear error messages.
 - Full keyboard navigation with visible focus styles.
-- Layouts adapt to small screens. Issued terms can be printed.
+- Layouts adapt to small screens. Issued terms can be printed, with the receipt QR code.
+- Results from the scam check, pay check, comparison and negotiation coach are announced through `aria-live` regions, and focus moves to the result heading.
+- The workspace follows the system dark setting, honours reduced-motion preferences, and adds borders to status chips in forced-colors mode.
+- Charts and bands carry text alternatives, and every status has a text label as well as a color.
 
 ## Tech stack
 
@@ -171,7 +222,8 @@ Taken from the Render mirror at 1440 × 900 in headless Chromium.
 | Express 5 | HTTP server and routing | MIT |
 | express-rate-limit | Rate limits on sign-in, demo, verification and the API | MIT |
 | Helmet | Security headers and Content Security Policy | MIT |
-| @anthropic-ai/sdk | Claude API client for the optional offer advisor | MIT |
+| @anthropic-ai/sdk | Claude API client for the optional offer advisor and negotiation coach | MIT |
+| qrcode | QR codes for public receipts | MIT |
 | @google-cloud/firestore | Optional store for Cloud Run | Apache-2.0 |
 | @vercel/blob | Store when deployed on Vercel | Apache-2.0 |
 | Manrope | Interface font, bundled in `public/fonts/` | SIL Open Font License 1.1 |
@@ -201,7 +253,7 @@ Environment variables:
 ### Checks
 
 ```bash
-npm test         # node:test suite: API workflows, roles, receipts, scam check, insights, routes, security headers
+npm test         # 90 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
 npm run check    # syntax check of the server and client scripts
 npm audit --omit=dev --audit-level=moderate
 ```
@@ -225,9 +277,18 @@ The Vercel deployment serves the app through the default export in `index.js` an
 | `src/domain.js` | Roles, offer states, fingerprints, public receipts and demo data |
 | `src/assess.js` | Scam check rules, scoring, verdict and advice |
 | `src/insights.js` | Hiring insights and nudges |
+| `src/audit.js` | SHA-256 hash chain for offer timelines |
+| `src/badge.js` | Verification badge and QR code SVGs |
+| `src/reports.js` | Community scam reports, privacy handling and reputation |
+| `src/benchmark.js` | Pay check role families, markets and bands |
+| `src/compare.js` | Offer comparison by candidate priorities |
+| `src/negotiate.js` | Negotiation coach validation, template and Claude drafts |
+| `src/advisor.js` | Claude offer advisor |
+| `src/calendar.js` | iCalendar reply deadline events |
+| `src/openapi.js` | OpenAPI 3.1 document |
 | `src/store.js` | Store backends: local JSON files or memory, Firestore, Vercel Blob |
 | `public/` | Landing page, workspace page, client scripts, styles and fonts |
-| `test/` | `node:test` suites for the API and the routes |
+| `test/` | `node:test` suites for the API, each engine, and every route |
 | `render.yaml` | Render Blueprint |
 | `Dockerfile` | Container for Cloud Run |
 | `.github/workflows/checks.yml` | CI checks |
@@ -241,6 +302,7 @@ The Vercel deployment serves the app through the default export in `index.js` an
 
 - Employer claims are reviewed by a person (the admin) before a recruiter can issue offers.
 - Recruiters send the private invitation to the candidate through their own channel.
+- Candidates use the scam check, pay check, comparison and negotiation coach without an account.
 - The demo uses fictional people and companies in an isolated workspace with up to 100 offers.
 - Changing the signing key invalidates existing receipts and invitations.
 
@@ -253,6 +315,9 @@ The Vercel deployment serves the app through the default export in `index.js` an
 - The scam check is keyword and pattern rules on English text. It can miss new scam wording and can flag honest offers.
 - The offer advisor needs an `ANTHROPIC_API_KEY` on the server. Without one, the button is hidden and `/api/advise` returns 503. Its text is generated and can be wrong, so candidates should read it before sending.
 - Offer comparison does not convert currencies. Pay is compared within each currency.
+- Pay check ranges are illustrative reference figures built into the app, not live market data.
+- The timeline hash chain is not signed, so someone with direct write access to the store could rebuild it. It catches accidental or partial edits, and the HMAC fingerprint still protects the issued terms.
+- Community reports can be gamed by people who report together. The two-report threshold and admin review limit this, but do not remove it.
 
 ## License
 

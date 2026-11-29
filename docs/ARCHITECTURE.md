@@ -14,6 +14,12 @@ flowchart LR
   advisor["Offer advisor<br/>src/advisor.js"]
   compare["Compare offers<br/>src/compare.js"]
   calendar["Deadline reminders<br/>src/calendar.js"]
+  audit["Timeline hash chain<br/>src/audit.js"]
+  badge["Badges and QR codes<br/>src/badge.js"]
+  reports["Community scam reports<br/>src/reports.js"]
+  benchmark["Pay check<br/>src/benchmark.js"]
+  negotiate["Negotiation coach<br/>src/negotiate.js"]
+  openapi["API description<br/>src/openapi.js"]
   claude["Claude API<br/>@anthropic-ai/sdk"]
   store["Store interface<br/>src/store.js"]
   landing["Landing page<br/>public/index.html, landing.js"]
@@ -28,7 +34,15 @@ flowchart LR
   app --> advisor
   app --> compare
   app --> calendar
+  app --> badge
+  app --> reports
+  app --> benchmark
+  app --> negotiate
+  app --> openapi
+  domain --> audit
+  reports --> assess
   app --> store
+  negotiate -.-> claude
   advisor -.-> claude
   landing -- "fetch /api/assess" --> app
   app --> landing
@@ -36,7 +50,7 @@ flowchart LR
   workspace -- "fetch /api" --> app
 ```
 
-`index.js` reads the environment, chooses a store, creates or reads the signing key, and builds the app with `createApp` (`index.js:35-50`). `src/server-app.js` holds the middleware, the API router and the page routes. `src/domain.js` holds the roles, offer states, fingerprints and receipt shaping. `src/assess.js`, `src/insights.js`, `src/compare.js` and `src/calendar.js` are pure functions with no storage access. `index.js` creates the advisor only when `ANTHROPIC_API_KEY` is set (`index.js:51`), so the dashed arrow to the Claude API exists only then. The browser code in `public/app.js` and the landing widget in `public/landing.js` call the API.
+`index.js` reads the environment, chooses a store, creates or reads the signing key, and builds the app with `createApp` (`index.js:35-50`). `src/server-app.js` holds the middleware, the API router and the page routes. `src/domain.js` holds the roles, offer states, fingerprints and receipt shaping. `src/assess.js`, `src/insights.js`, `src/compare.js`, `src/calendar.js`, `src/audit.js`, `src/badge.js`, `src/reports.js`, `src/benchmark.js` and `src/openapi.js` are pure modules with no storage access; the routes in `src/server-app.js` read and write the store around them. `index.js` builds one Claude client and shares it between the advisor and the negotiation coach. `index.js` creates the advisor only when `ANTHROPIC_API_KEY` is set (`index.js:51`), so the dashed arrow to the Claude API exists only then. The browser code in `public/app.js` and the landing widget in `public/landing.js` call the API.
 
 Sources: `index.js`, `src/server-app.js`, `src/domain.js`, `src/assess.js`, `src/insights.js`, `src/advisor.js`, `src/compare.js`, `src/calendar.js`, `src/store.js`, `public/`.
 
@@ -71,6 +85,17 @@ Sources: `src/compare.js`, `src/server-app.js:430`.
 `GET /api/verify/:code/calendar.ics` looks up the public receipt and returns 409 unless the offer is issued and waiting for a reply. `deadlineEvent` builds an iCalendar event for the reply deadline with two alarms, one day and two hours before (`src/calendar.js:79`, `src/calendar.js:84`). The event holds only public receipt fields.
 
 Sources: `src/calendar.js`, `src/server-app.js:415`.
+
+## Trust layer
+
+- **Timeline hash chain.** `appendEvent` (`src/domain.js`) calls `extendChain` (`src/audit.js`), which stores `auditHead` = SHA-256(previous head, event). `GET /api/offers/:code` returns an audit summary, and `GET /api/offers/:code/audit` returns every hash. Offers without `auditHead` report the chain as not recorded.
+- **Badges and QR codes.** `GET /api/verify/:code/badge.svg` renders the live receipt result into an SVG with escaped text. `GET /api/verify/:code/qr.svg` encodes the receipt URL, built from the request origin and a validated code.
+- **Community scam reports.** `POST /api/reports` stores a report in the caller's demo workspace, or in `PUBLIC` for everyone else. The scam check reads `PUBLIC` plus the caller's demo workspace, and adds a weighted signal when a sender has two open reports or one confirmed report.
+
+## Candidate tools
+
+- **Pay check.** `benchmarkOffer` matches the title to a role family, the location to a market, and scales the band by experience. Nothing is stored.
+- **Negotiation coach.** `validateNegotiation` checks the request, the server computes a pay check for context, then asks the shared Claude client for a draft or falls back to `templateDraft`.
 
 ## Context
 
@@ -123,7 +148,7 @@ Sources: `src/server-app.js`, `src/domain.js:113` (fingerprint), `src/domain.js:
 
 ## Data model
 
-Each workspace is one document with two maps. The live workspace is `PUBLIC` (`src/domain.js:6`). Demo workspaces use a random 12-character hex id (`src/server-app.js:13`).
+Each workspace is one document with three maps: members, offers, and scam reports. The live workspace is `PUBLIC` (`src/domain.js:6`). Demo workspaces use a random 12-character hex id (`src/server-app.js:13`).
 
 ```mermaid
 erDiagram
@@ -131,6 +156,7 @@ erDiagram
   WORKSPACE ||--o{ OFFER : "offers"
   MEMBER ||--o{ OFFER : "issues"
   OFFER ||--o{ EVENT : "events"
+  WORKSPACE ||--o{ REPORT : "reports"
 
   MEMBER {
     string id
@@ -152,6 +178,18 @@ erDiagram
     string issuedAt
     string expiresOn
     string fingerprint
+    string auditHead
+  }
+  REPORT {
+    string id
+    string kind "domain, contact, code"
+    string key "domain, SHA-256 of address, or code"
+    string display
+    string channel
+    string reason
+    string note
+    string status "open, confirmed, dismissed"
+    string createdAt
   }
   EVENT {
     string type
