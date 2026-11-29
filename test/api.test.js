@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { test } from 'node:test';
+import { createApp } from '../src/server-app.js';
+import { createStore } from '../src/store.js';
+
+const secret = 'a-test-secret-at-least-thirty-two-characters';
+const email = 'operator@example.com';
+const password = 'tests-only-admin-password';
+const tomorrow = '2030-04-06';
+const dayAfter = '2030-04-07';
+const terms = {
+  candidateName: 'Riley Chang', candidateEmail: 'riley@example.com',
+  title: 'Design Engineer', location: 'Bengaluru, India', workMode: 'Hybrid',
+  employmentType: 'Full-time', amount: 2100000, currency: 'INR',
+  startDate: dayAfter, expiresOn: tomorrow, notes: 'Includes a six-week onboarding plan.',
+};
+
+async function harness(t, options = {}) {
+  const store = options.store ?? createStore();
+  const app = createApp({
+    store, secret, demoEnabled: true, adminEmail: email, adminPassword: password,
+    clock: () => new Date('2030-04-05T10:00:00Z'), ...options,
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  return { base, store, client: () => client(base) };
+}
+
+function client(base) {
+  let cookie;
+  return async (url, method = 'GET', body, headers = {}) => {
+    const response = await fetch(base + url, {
+      method,
+      headers: { ...(cookie && { Cookie: cookie }), ...(body && { 'Content-Type': 'application/json' }), ...headers },
+      body: body && JSON.stringify(body),
+    });
+    const session = response.headers.get('set-cookie');
+    if (session) cookie = session.split(';')[0];
+    return { status: response.status, body: await response.json(), headers: response.headers };
+  };
+}
+
+async function demo(recruiter) {
+  assert.equal((await recruiter('/api/demo', 'POST', { role: 'recruiter' })).status, 200);
+}
+
+async function createAndIssue(recruiter, input = terms) {
+  const draft = await recruiter('/api/offers', 'POST', input);
+  assert.equal(draft.status, 201);
+  const { code } = draft.body.offer;
+  const issue = await recruiter('/api/offers/' + code + '/actions', 'POST', { action: 'issue' });
+  assert.equal(issue.status, 200);
+  return { code, ...issue.body };
+}
+
+test('an issued offer has a private invite and a public receipt with no candidate or pay data', async (t) => {
+  const h = await harness(t);
+  const recruiter = h.client();
+  const publicClient = h.client();
+  await demo(recruiter);
+  const { code, invite, offer } = await createAndIssue(recruiter);
+  assert.equal(offer.status, 'issued');
+  assert.ok(invite);
+  const locked = await publicClient('/api/offers/' + code);
+  assert.equal(locked.status, 401);
+  const receipt = await publicClient('/api/verify/' + code);
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.body.receipt.result, 'verified');
+  assert.match(receipt.body.receipt.fingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(receipt.headers.get('cache-control'), 'no-store');
+  const data = JSON.stringify(receipt.body);
+  for (const privateValue of [terms.candidateName, terms.candidateEmail, terms.amount, terms.notes, invite]) {
+    assert.ok(!data.includes(privateValue), String(privateValue));
+  }
+});
+
+test('an invited candidate can decide once and the recruiter sees the audit trail', async (t) => {
+  const h = await harness(t);
+  const recruiter = h.client();
+  const candidate = h.client();
+  await demo(recruiter);
+  const { code, invite } = await createAndIssue(recruiter);
+  const endpoint = '/api/offers/' + code + '/actions';
+  assert.equal((await candidate('/api/invite', 'POST', { code, token: 'A'.repeat(43) })).status, 404);
+  assert.equal((await candidate('/api/invite', 'POST', { code, token: invite })).status, 200);
+  assert.equal((await candidate('/api/offers/' + code)).body.offer.amount, terms.amount);
+  assert.equal((await candidate(endpoint, 'POST', { action: 'revoke' })).status, 403);
+  const outcomes = await Promise.all([
+    candidate(endpoint, 'POST', { action: 'accept' }),
+    candidate(endpoint, 'POST', { action: 'decline' }),
+  ]);
+  assert.deepEqual(outcomes.map((r) => r.status).sort(), [200, 409]);
+  const record = (await recruiter('/api/offers/' + code)).body.offer;
+  assert.ok(['accepted', 'declined'].includes(record.status));
+  assert.deepEqual(record.events.map((event) => event.type), ['created', 'issued', record.status]);
+});
+
+test('a recruiter cannot see another workspace, edit issued terms, or expose a revoked invite', async (t) => {
+  const h = await harness(t);
+  const recruiter = h.client();
+  const other = h.client();
+  await demo(recruiter);
+  await demo(other);
+  const { code, invite } = await createAndIssue(recruiter);
+  const path = '/api/offers/' + code;
+  assert.equal((await other(path)).status, 404);
+  assert.equal((await recruiter(path, 'PUT', terms)).status, 409);
+  assert.equal((await recruiter(path + '/actions', 'POST', { action: 'revoke' })).status, 200);
+  assert.equal((await other('/api/verify/' + code)).body.receipt.result, 'revoked');
+  assert.equal((await h.client()('/api/invite', 'POST', { code, token: invite })).status, 404);
+});
+
+test('only an admin can review a new recruiter, and issuer suspension disables trust', async (t) => {
+  const h = await harness(t);
+  const recruiter = h.client();
+  const admin = h.client();
+  const signup = await recruiter('/api/register', 'POST', {
+    name: 'Alex Rivera', email: 'alex@northstarlabs.example', password: 'tests-only-recruiter-pass',
+    company: 'Northstar Labs', evidence: 'Reviewed via the company HR team.',
+  });
+  assert.equal(signup.status, 201);
+  const id = signup.body.actor.id;
+  assert.equal((await recruiter('/api/offers', 'POST', terms)).status, 403);
+  assert.equal((await recruiter('/api/recruiters/' + id + '/review', 'POST', { decision: 'approve', note: 'Checked.' })).status, 403);
+  assert.equal((await admin('/api/login', 'POST', { email, password })).status, 200);
+  assert.equal((await admin('/api/recruiters')).body.recruiters[0].status, 'pending');
+  assert.equal((await admin('/api/recruiters/' + id + '/review', 'POST', { decision: 'approve', note: 'Checked.' })).status, 200);
+  const { code, invite } = await createAndIssue(recruiter);
+  assert.equal((await admin('/api/recruiters/' + id + '/review', 'POST', { decision: 'reject', note: 'Employer withdrew confirmation.' })).status, 200);
+  assert.equal((await h.client()('/api/verify/' + code)).body.receipt.result, 'issuer-unverified');
+  assert.equal((await h.client()('/api/invite', 'POST', { code, token: invite })).status, 404);
+});
+
+test('drafts are private, data is validated, and cross-origin mutations are rejected', async (t) => {
+  const h = await harness(t);
+  const recruiter = h.client();
+  await demo(recruiter);
+  assert.equal((await recruiter('/api/offers', 'POST', { ...terms, amount: -1 })).status, 422);
+  assert.equal((await recruiter('/api/offers', 'POST', { ...terms, expiresOn: '2030-02-31' })).status, 422);
+  assert.equal((await recruiter('/api/offers', 'POST', terms, { Origin: 'https://other.example' })).status, 403);
+  const draft = await recruiter('/api/offers', 'POST', terms);
+  const { code } = draft.body.offer;
+  assert.equal((await recruiter('/api/verify/' + code)).status, 404);
+  const updated = await recruiter('/api/offers/' + code, 'PUT', { ...terms, title: 'New Title' });
+  assert.equal(updated.body.offer.title, 'New Title');
+  assert.equal(updated.body.offer.events.at(-1).type, 'updated');
+});
+
+test('expiry and tamper checks take effect before candidate decisions', async (t) => {
+  let now = '2030-04-06T23:00:00Z';
+  const h = await harness(t, { clock: () => new Date(now) });
+  const recruiter = h.client();
+  const candidate = h.client();
+  await demo(recruiter);
+  const { code, invite } = await createAndIssue(recruiter);
+  assert.equal((await candidate('/api/invite', 'POST', { code, token: invite })).status, 200);
+  now = '2030-04-07T00:00:00Z';
+  assert.equal((await candidate('/api/verify/' + code)).body.receipt.result, 'expired');
+  assert.equal((await candidate('/api/offers/' + code + '/actions', 'POST', { action: 'accept' })).status, 409);
+  await h.store.change(code.split('-')[1], (state) => { state.offers[code].amount = 1; });
+  assert.equal((await candidate('/api/verify/' + code)).body.receipt.result, 'integrity-failed');
+});
+
+test('the file store survives restart and rolls back a failed change', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'offertrust-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = createStore({ directory: dir });
+  await store.change('PUBLIC', (state) => { state.members.first = { name: 'Saved' }; });
+  await assert.rejects(store.change('PUBLIC', (state) => {
+    state.members.first.name = 'Lost';
+    throw new Error('rollback');
+  }), /rollback/);
+  const reloaded = createStore({ directory: dir });
+  assert.equal((await reloaded.read('PUBLIC')).members.first.name, 'Saved');
+});
+
+test('web routes use a restrictive content policy and expose a health probe', async (t) => {
+  const h = await harness(t);
+  const page = await fetch(h.base + '/verify');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
+  assert.match(await page.text(), /OfferTrust/);
+  assert.equal((await fetch(h.base + '/healthz')).status, 200);
+});

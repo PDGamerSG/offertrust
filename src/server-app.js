@@ -1,0 +1,348 @@
+import express from 'express';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import { fileURLToPath } from 'node:url';
+import {
+  AppError, DEMO_CANDIDATE, LIVE, SAMPLE, appendEvent, checkPassword, codePattern, displayStatus,
+  emailField, emailId, equal, fail, fingerprint, hashPassword, inviteFor, parseTerms, publicMember,
+  publicReceipt, randomId, roles, sampleReceipt, seedDemo, sign, textField,
+} from './domain.js';
+
+const web = fileURLToPath(new URL('../public/', import.meta.url));
+const sessionName = 'offertrust_session';
+const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
+const sessionMs = 12 * 60 * 60 * 1000;
+const views = ['/', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer'];
+
+function limited(limit, windowMs) {
+  return rateLimit({
+    limit, windowMs, standardHeaders: 'draft-8', legacyHeaders: false,
+    message: { error: 'Too many requests. Try again in a few minutes.' },
+  });
+}
+
+function readSession(req, secret, now) {
+  const entry = (req.headers.cookie ?? '').split(/; */).find((part) => part.startsWith(sessionName + '='));
+  if (!entry) return null;
+  const [payload, mac, extra] = entry.slice(sessionName.length + 1).split('.');
+  if (extra || !equal(mac, sign(secret, 'session-v1', payload))) return null;
+  try {
+    const actor = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (actor.exp <= +now || !permittedWorkspaces.test(actor.workspace) || !roles.includes(actor.role)) return null;
+    return actor;
+  } catch {
+    return null;
+  }
+}
+
+function requireRole(req, ...allowed) {
+  if (!req.actor) fail(401, 'Sign in to continue.');
+  if (!allowed.includes(req.actor.role)) fail(403, 'Your role cannot perform this action.');
+  return req.actor;
+}
+
+function codeParam(value) {
+  const code = String(value ?? '').trim().toUpperCase();
+  if (!codePattern.test(code)) fail(404, 'No offer found for that code.');
+  return code;
+}
+
+function recruiterMember(state, actor) {
+  const member = state.members[actor.id];
+  if (member?.status !== 'verified') fail(403, 'The employer needs an approved issuer account.');
+  return member;
+}
+
+function canView(offer, actor, state) {
+  if (!offer) return false;
+  if (actor.role === 'recruiter') return offer.issuerId === actor.id;
+  return !['draft', 'revoked'].includes(offer.status)
+    && state.members[offer.issuerId]?.status === 'verified'
+    && (actor.offerCode === offer.code || (actor.playground && offer.candidateEmail === DEMO_CANDIDATE));
+}
+
+function offerView(offer, now) {
+  return { ...offer, status: displayStatus(offer, now) };
+}
+
+function offerOutput(offer, actor, state, now, secret) {
+  const response = { offer: offerView(offer, now) };
+  if (actor.role === 'recruiter' && ['issued', 'accepted', 'declined'].includes(response.offer.status)
+      && state.members[offer.issuerId]?.status === 'verified' && equal(offer.fingerprint, fingerprint(secret, offer))) {
+    response.invite = inviteFor(secret, offer);
+  }
+  return response;
+}
+
+export function createApp({
+  store, secret, demoEnabled = false, adminEmail = '', adminPassword = '', secure = false,
+  clock = () => new Date(),
+}) {
+  if (!store || typeof secret !== 'string' || secret.length < 32) throw new Error('Configure a store and an APP_SECRET with at least 32 characters.');
+  const app = express();
+  const api = express.Router();
+  const authLimit = limited(24, 15 * 60 * 1000);
+  const demoLimit = limited(45, 5 * 60 * 1000);
+  const verifyLimit = limited(120, 5 * 60 * 1000);
+  const cookie = { httpOnly: true, sameSite: 'lax', secure, path: '/' };
+  const configuredAdmin = adminEmail.trim().toLowerCase();
+  const adminReady = configuredAdmin && adminPassword.length >= 12;
+  const adminHash = adminReady ? hashPassword(adminPassword) : null;
+
+  app.disable('x-powered-by');
+  if (secure) app.set('trust proxy', 1);
+  app.use(helmet({
+    strictTransportSecurity: secure ? undefined : false,
+    referrerPolicy: { policy: 'no-referrer' },
+    contentSecurityPolicy: {
+      directives: {
+        scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'"],
+        fontSrc: ["'self'"], formAction: ["'self'"], frameAncestors: ["'none'"],
+        upgradeInsecureRequests: secure ? [] : null,
+      },
+    },
+  }));
+
+  function setSession(res, actor) {
+    const payload = Buffer.from(JSON.stringify({ ...actor, exp: +clock() + sessionMs })).toString('base64url');
+    res.cookie(sessionName, payload + '.' + sign(secret, 'session-v1', payload), { ...cookie, maxAge: sessionMs });
+  }
+
+  async function identity(actor) {
+    if (!actor) return null;
+    const { id, role, workspace, playground, offerCode } = actor;
+    if (role === 'admin') return { id, role, playground, name: playground ? 'Sam Lee' : 'Platform admin' };
+    if (role === 'candidate') return { id, role, playground, offerCode: offerCode ?? null, name: playground ? 'Maya Patel' : 'Candidate' };
+    const member = (await store.read(workspace)).members[id];
+    return member ? { id, role, playground, name: member.name, company: member.company, issuerStatus: member.status } : null;
+  }
+
+  api.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (['POST', 'PUT'].includes(req.method)) {
+      const origin = req.get('origin');
+      const sameOrigin = !origin || origin === 'https://' + req.get('host') || (!secure && origin === 'http://' + req.get('host'));
+      if (!sameOrigin || req.get('sec-fetch-site') === 'cross-site') fail(403, 'Open this action from OfferTrust.');
+      if (!req.is('application/json')) fail(415, 'Send this request as JSON.');
+    }
+    req.actor = readSession(req, secret, clock());
+    next();
+  });
+  api.use(limited(450, 5 * 60 * 1000), express.json({ limit: '16kb' }));
+
+  api.get('/session', async (req, res) => {
+    res.json({ actor: await identity(req.actor), demoEnabled, sampleCode: demoEnabled ? SAMPLE : null });
+  });
+
+  api.post('/demo', demoLimit, async (req, res) => {
+    if (!demoEnabled) fail(404, 'The demo workspace is disabled.');
+    const { role } = req.body ?? {};
+    if (!roles.includes(role)) fail(422, 'Pick a demo role.');
+    const workspace = req.actor?.playground ? req.actor.workspace : randomId(6);
+    if (!req.actor?.playground) {
+      await store.change(workspace, (state) => seedDemo(state, workspace, secret, clock()));
+    }
+    const actor = { role, id: 'demo', workspace, playground: true };
+    setSession(res, actor);
+    res.json({ actor: await identity(actor) });
+  });
+
+  api.post('/register', authLimit, async (req, res) => {
+    const body = req.body ?? {};
+    const email = emailField(body.email, 'Work email');
+    const member = {
+      id: emailId(email), email,
+      name: textField(body.name, 'Your name', 2, 90),
+      company: textField(body.company, 'Employer name', 2, 90),
+      evidence: textField(body.evidence, 'Verification evidence', 8, 600),
+      status: 'pending', createdAt: clock().toISOString(),
+      passwordHash: await hashPassword(textField(body.password, 'Password', 12, 128)),
+    };
+    if (email === configuredAdmin) fail(409, 'That email is already registered.');
+    await store.change(LIVE, (state) => {
+      if (Object.hasOwn(state.members, member.id)) fail(409, 'That email is already registered.');
+      if (Object.keys(state.members).length >= 150) fail(409, 'Registration is full. Contact your platform operator.');
+      state.members[member.id] = member;
+    });
+    const actor = { id: member.id, role: 'recruiter', workspace: LIVE, playground: false };
+    setSession(res, actor);
+    res.status(201).json({ actor: await identity(actor) });
+  });
+
+  api.post('/login', authLimit, async (req, res) => {
+    const { email, password } = req.body ?? {};
+    const normalized = emailField(email);
+    const entered = textField(password, 'Password', 1, 128);
+    let actor;
+    if (adminReady && equal(normalized, configuredAdmin)) {
+      if (!await checkPassword(entered, await adminHash)) fail(401, 'Email or password is incorrect.');
+      actor = { id: 'admin', role: 'admin', workspace: LIVE, playground: false };
+    } else {
+      const member = (await store.read(LIVE)).members[emailId(normalized)];
+      if (!await checkPassword(entered, member?.passwordHash)) fail(401, 'Email or password is incorrect.');
+      actor = { id: member.id, role: 'recruiter', workspace: LIVE, playground: false };
+    }
+    setSession(res, actor);
+    res.json({ actor: await identity(actor) });
+  });
+
+  api.post('/logout', (req, res) => {
+    res.clearCookie(sessionName, cookie).json({ ok: true });
+  });
+
+  api.get('/recruiters', async (req, res) => {
+    const actor = requireRole(req, 'admin');
+    const state = await store.read(actor.workspace);
+    res.json({ recruiters: Object.values(state.members).map(publicMember) });
+  });
+
+  api.post('/recruiters/:id/review', async (req, res) => {
+    const actor = requireRole(req, 'admin');
+    const { decision, note } = req.body ?? {};
+    if (!['approve', 'reject'].includes(decision)) fail(422, 'Choose Approve or Reject.');
+    const reviewNote = textField(note, 'Review note', 4, 400);
+    const id = req.params.id;
+    const result = await store.change(actor.workspace, (state) => {
+      if (!Object.hasOwn(state.members, id)) fail(404, 'Employer request not found.');
+      const member = state.members[id];
+      member.status = decision === 'approve' ? 'verified' : 'rejected';
+      member.reviewNote = reviewNote;
+      member.reviewedAt = clock().toISOString();
+      return publicMember(member);
+    });
+    res.json({ recruiter: result });
+  });
+
+  api.get('/offers', async (req, res) => {
+    const actor = requireRole(req, 'recruiter', 'candidate');
+    const state = await store.read(actor.workspace);
+    const now = clock();
+    const offers = Object.values(state.offers)
+      .filter((offer) => canView(offer, actor, state)
+        && (actor.role !== 'candidate' || equal(offer.fingerprint, fingerprint(secret, offer))))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((offer) => offerView(offer, now));
+    res.json({ offers });
+  });
+
+  api.post('/offers', async (req, res) => {
+    const actor = requireRole(req, 'recruiter');
+    const now = clock();
+    const terms = parseTerms(req.body ?? {}, now);
+    const offer = await store.change(actor.workspace, (state) => {
+      const issuer = recruiterMember(state, actor);
+      if (Object.keys(state.offers).length >= 100) fail(409, 'The workspace has reached its offer limit.');
+      let code;
+      do { code = 'OT-' + actor.workspace + '-' + randomId(); } while (Object.hasOwn(state.offers, code));
+      const created = {
+        ...terms, code, issuerId: issuer.id, company: issuer.company, status: 'draft', createdAt: now.toISOString(), events: [],
+      };
+      appendEvent(created, 'created', 'Recruiter', now);
+      state.offers[code] = created;
+      return created;
+    });
+    res.status(201).json({ offer });
+  });
+
+  api.get('/offers/:code', async (req, res) => {
+    const actor = requireRole(req, 'recruiter', 'candidate');
+    const code = codeParam(req.params.code);
+    const state = await store.read(actor.workspace);
+    const offer = state.offers[code];
+    if (!canView(offer, actor, state)) fail(404, 'This offer is unavailable.');
+    if (actor.role === 'candidate' && !equal(offer.fingerprint, fingerprint(secret, offer))) fail(409, 'This offer failed its integrity check.');
+    res.json(offerOutput(offer, actor, state, clock(), secret));
+  });
+
+  api.put('/offers/:code', async (req, res) => {
+    const actor = requireRole(req, 'recruiter');
+    const code = codeParam(req.params.code);
+    const now = clock();
+    const terms = parseTerms(req.body ?? {}, now);
+    const offer = await store.change(actor.workspace, (state) => {
+      const record = state.offers[code];
+      if (!canView(record, actor, state)) fail(404, 'This offer is unavailable.');
+      recruiterMember(state, actor);
+      if (record.status !== 'draft') fail(409, 'Only draft offers can be edited.');
+      if (record.events.length > 20) fail(409, 'This draft has reached its revision limit.');
+      Object.assign(record, terms);
+      appendEvent(record, 'updated', 'Recruiter', now);
+      return record;
+    });
+    res.json({ offer });
+  });
+
+  api.post('/offers/:code/actions', async (req, res) => {
+    const actor = requireRole(req, 'recruiter', 'candidate');
+    const code = codeParam(req.params.code);
+    const { action } = req.body ?? {};
+    const allowed = actor.role === 'recruiter' ? ['issue', 'revoke'] : ['accept', 'decline'];
+    if (!allowed.includes(action)) fail(403, 'Your role cannot perform this action.');
+    const now = clock();
+    const response = await store.change(actor.workspace, (state) => {
+      const offer = state.offers[code];
+      if (!canView(offer, actor, state)) fail(404, 'This offer is unavailable.');
+      if (actor.role === 'recruiter') recruiterMember(state, actor);
+      if (action === 'issue') {
+        if (offer.status !== 'draft') fail(409, 'Only a draft can be issued.');
+        parseTerms(offer, now);
+        offer.status = 'issued';
+        offer.issuedAt = now.toISOString();
+        offer.fingerprint = fingerprint(secret, offer);
+      } else {
+        if (displayStatus(offer, now) !== 'issued') fail(409, 'This offer is no longer open.');
+        if (!equal(offer.fingerprint, fingerprint(secret, offer))) fail(409, 'This offer failed its integrity check.');
+        offer.status = { revoke: 'revoked', accept: 'accepted', decline: 'declined' }[action];
+      }
+      appendEvent(offer, offer.status, actor.role === 'recruiter' ? 'Recruiter' : 'Candidate', now);
+      return offerOutput(offer, actor, state, now, secret);
+    });
+    res.json(response);
+  });
+
+  api.post('/invite', authLimit, async (req, res) => {
+    const { code: raw, token } = req.body ?? {};
+    const code = codeParam(raw);
+    const workspace = code.split('-')[1];
+    if (workspace === 'SAMPLE' || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) fail(404, 'This private invite is unavailable.');
+    const state = await store.read(workspace);
+    const offer = state.offers[code];
+    if (!offer || ['draft', 'revoked'].includes(offer.status) || state.members[offer.issuerId]?.status !== 'verified'
+        || !equal(offer.fingerprint, fingerprint(secret, offer)) || !equal(token, inviteFor(secret, offer))) {
+      fail(404, 'This private invite is unavailable.');
+    }
+    const actor = { id: 'invite', role: 'candidate', workspace, playground: false, offerCode: code };
+    setSession(res, actor);
+    res.json({ actor: await identity(actor), offer: offerView(offer, clock()) });
+  });
+
+  api.get('/verify/:code', verifyLimit, async (req, res) => {
+    const code = codeParam(req.params.code);
+    const now = clock();
+    const workspace = code.split('-')[1];
+    if (demoEnabled && code === SAMPLE) return res.json({ receipt: sampleReceipt(secret, now) });
+    if (workspace === 'SAMPLE') fail(404, 'No offer found for that code.');
+    const state = await store.read(workspace);
+    const offer = state.offers[code];
+    if (!offer || offer.status === 'draft') fail(404, 'No offer found for that code.');
+    res.json({ receipt: publicReceipt(offer, state.members[offer.issuerId], secret, now, workspace !== LIVE) });
+  });
+
+  api.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
+  app.use('/api', api);
+  app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
+  app.use(express.static(web, { index: false, maxAge: '1h' }));
+  app.get([...views, '/offers/:code', '/offers/:code/edit'], (req, res) => {
+    res.set('Cache-Control', 'no-cache').sendFile(web + 'index.html');
+  });
+  app.use((req, res) => res.status(404).type('text').send('Page not found.'));
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    if (error instanceof AppError) return res.status(error.status).json({ error: error.message });
+    if (error.type === 'entity.too.large') return res.status(413).json({ error: 'The request is too large.' });
+    if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Send valid JSON.' });
+    console.error('Request failed', error.name, error.code ?? '');
+    res.status(500).json({ error: 'Something went wrong. Try again shortly.' });
+  });
+  return app;
+}
