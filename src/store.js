@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -46,7 +47,13 @@ export function createStore({ directory } = {}) {
     return pending.finally(() => { if (queue.get(workspace) === tail) queue.delete(workspace); });
   }
 
-  return { read, change };
+  async function ready() {
+    if (!directory) return;
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await access(directory, constants.R_OK | constants.W_OK | constants.X_OK);
+  }
+
+  return { read, change, ready };
 }
 
 export function createFirestoreStore(database) {

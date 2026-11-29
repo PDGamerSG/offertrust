@@ -42,7 +42,7 @@ function requireRole(req, ...allowed) {
 }
 
 function codeParam(value) {
-  const code = String(value ?? '').trim().toUpperCase();
+  const code = typeof value === 'string' ? value.trim().toUpperCase() : '';
   if (!codePattern.test(code)) fail(404, 'No offer found for that code.');
   return code;
 }
@@ -329,7 +329,17 @@ export function createApp({
 
   api.use((req, res) => res.status(404).json({ error: 'This endpoint is unavailable.' }));
   app.use('/api', api);
-  app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
+  app.get('/healthz', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (store.ready) await store.ready();
+      else await store.read(LIVE);
+      res.json({ status: 'ok' });
+    } catch (error) {
+      console.warn('Storage readiness check failed', error.code ?? error.constructor.name);
+      res.status(503).json({ status: 'unavailable' });
+    }
+  });
   app.use(express.static(web, { index: false, maxAge: '1h' }));
   app.get('/', (req, res) => {
     res.set('Cache-Control', 'no-cache').sendFile(web + 'index.html');

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -88,6 +88,8 @@ test('an invited candidate can decide once and the recruiter sees the audit trai
   const { code, invite } = await createAndIssue(recruiter);
   const endpoint = '/api/offers/' + code + '/actions';
   assert.equal((await candidate('/api/invite', 'POST', { code, token: 'A'.repeat(43) })).status, 404);
+  assert.equal((await candidate('/api/invite', 'POST', { code: { toString: 0 }, token: invite })).status, 404);
+  assert.equal((await candidate('/api/invite', 'POST', { code: [code], token: invite })).status, 404);
   assert.equal((await candidate('/api/invite', 'POST', { code, token: invite })).status, 200);
   assert.equal((await candidate('/api/offers/' + code)).body.offer.amount, terms.amount);
   assert.equal((await candidate(endpoint, 'POST', { action: 'revoke' })).status, 403);
@@ -187,6 +189,24 @@ test('web routes use a restrictive content policy and expose a health probe', as
   assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
   assert.match(await page.text(), /OfferTrust/);
   assert.equal((await fetch(h.base + '/healthz')).status, 200);
+});
+
+test('the health probe reports unavailable storage and recovers when the directory is restored', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'offertrust-health-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'data');
+  await writeFile(directory, 'simulated invalid storage mount');
+  const { base } = await harness(t, { store: createStore({ directory }) });
+
+  const failed = await fetch(base + '/healthz');
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await failed.json(), { status: 'unavailable' });
+
+  await rm(directory);
+  const ready = await fetch(base + '/healthz');
+  assert.equal(ready.status, 200);
+  assert.deepEqual(await ready.json(), { status: 'ok' });
 });
 
 test('blob updates preserve strong ETags and retry competing writes', async () => {
