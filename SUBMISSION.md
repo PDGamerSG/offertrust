@@ -12,9 +12,17 @@ OfferTrust gives recruiters, candidates, and hiring teams one place to track and
 
 https://github.com/PDGamerSG/offertrust
 
+**Render demo**
+
+https://offertrust-promptwars.onrender.com
+
 **Vercel demo**
 
 https://offertrust-liard.vercel.app
+
+**Cloud Run**
+
+The project is ready to deploy to Cloud Run when a billing-enabled Google Cloud project is available.
 
 ## LinkedIn draft
 
@@ -24,7 +32,7 @@ Job offers often move through email and messaging apps, where it can be hard to 
 
 Try the recruiter, candidate, and issuer-review views with the fictional demo workspace.
 
-Demo https://offertrust-liard.vercel.app
+Demo https://offertrust-promptwars.onrender.com
 
 Source https://github.com/PDGamerSG/offertrust
 

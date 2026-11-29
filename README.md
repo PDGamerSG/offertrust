@@ -6,7 +6,7 @@ Built for **PromptWars × Codex Monarch** and its **OfferTrust – A Transparent
 
 ## Try it
 
-[Open the hosted demo](https://offertrust-liard.vercel.app)
+[Render demo](https://offertrust-promptwars.onrender.com) · [Vercel demo](https://offertrust-liard.vercel.app)
 
 1. Open **Recruitment offers** in the demo. Select Maya Patel to inspect an issued offer and copy its public receipt or private invitation.
 2. Select **New offer**, enter fictional terms, save the draft, and issue it. The issued terms are locked and the activity timeline records the change.
