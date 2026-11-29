@@ -51,20 +51,23 @@ flowchart TB
     api --> rules["Offer rules and signing<br/>src/domain.js"]
     api --> assess["Scam check<br/>src/assess.js"]
     api --> insights["Hiring insights<br/>src/insights.js"]
+    api --> advisor["Offer advisor<br/>src/advisor.js"]
   end
   store[("Store<br/>src/store.js<br/>members and offers per workspace")]
   files["Local JSON files<br/>data/"]
   fs["Google Cloud Firestore"]
   blob["Vercel Blob"]
+  claude["Claude API<br/>only with ANTHROPIC_API_KEY"]
 
   visitor --> pages
   rules --> store
+  advisor -.-> claude
   store -.-> files
   store -.-> fs
   store -.-> blob
 ```
 
-The browser loads the landing page or the workspace, and the workspace calls the JSON API under `/api`. The API checks the session cookie, the role and ownership, then applies the offer rules, which compute and recheck the HMAC fingerprint. The scam check scores pasted text in memory and saves nothing. When an offer code is given, it reads that offer to verify it. Hiring insights read the recruiter's offers and summarize them. State is read and written per workspace through one store interface. The store saves to local JSON files by default, to Firestore when `OFFERTRUST_STORE=firestore`, and to Vercel Blob when the app runs on Vercel. [The architecture notes](docs/ARCHITECTURE.md) have the request flow, the data model and the deployment targets.
+The browser loads the landing page or the workspace, and the workspace calls the JSON API under `/api`. The API checks the session cookie, the role and ownership, then applies the offer rules, which compute and recheck the HMAC fingerprint. The scam check scores pasted text in memory and saves nothing. When an offer code is given, it reads that offer to verify it. Hiring insights read the recruiter's offers and summarize them. When an API key is set, the offer advisor sends the pasted text and the scam check findings to the Claude API, drawn dashed because it is optional. State is read and written per workspace through one store interface. The store saves to local JSON files by default, to Firestore when `OFFERTRUST_STORE=firestore`, and to Vercel Blob when the app runs on Vercel. [The architecture notes](docs/ARCHITECTURE.md) have the request flow, the data model and the deployment targets.
 
 ### Roles
 
@@ -250,6 +253,7 @@ A Dockerfile (Cloud Run with Firestore) and Vercel support (Vercel Blob, through
 - The scam check is keyword and pattern rules on English text. It can miss new scam wording and can flag honest offers.
 - The offer advisor needs an `ANTHROPIC_API_KEY` on the server. Without one, the button is hidden and `/api/advise` returns 503. Its text is generated and can be wrong, so candidates should read it before sending.
 - Offer comparison does not convert currencies. Pay is compared within each currency.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE). The Manrope font is included under the [SIL Open Font License](public/fonts/OFL.txt).

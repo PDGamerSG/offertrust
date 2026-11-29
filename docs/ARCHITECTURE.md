@@ -1,6 +1,6 @@
 # Architecture
 
-OfferTrust is one Node.js process. It serves two static pages and a JSON API, applies the offer rules on the server, and keeps state in one of three storage backends.
+OfferTrust is one Node.js process. It serves two static pages and a JSON API, applies the offer rules on the server, and keeps state in one of three storage backends. The optional offer advisor calls the Claude API.
 
 ## Parts
 
@@ -11,25 +11,34 @@ flowchart LR
   domain["Offer rules and signing<br/>src/domain.js"]
   assess["Scam check<br/>src/assess.js"]
   insights["Hiring insights<br/>src/insights.js"]
+  advisor["Offer advisor<br/>src/advisor.js"]
+  compare["Compare offers<br/>src/compare.js"]
+  calendar["Deadline reminders<br/>src/calendar.js"]
+  claude["Claude API<br/>@anthropic-ai/sdk"]
   store["Store interface<br/>src/store.js"]
   landing["Landing page<br/>public/index.html, landing.js"]
   workspace["Workspace<br/>public/app.html, app.js"]
 
   entry --> app
   entry --> store
+  entry --> advisor
   app --> domain
   app --> assess
   app --> insights
+  app --> advisor
+  app --> compare
+  app --> calendar
   app --> store
+  advisor -.-> claude
   landing -- "fetch /api/assess" --> app
   app --> landing
   app --> workspace
   workspace -- "fetch /api" --> app
 ```
 
-`index.js` reads the environment, chooses a store, creates or reads the signing key, and builds the app with `createApp` (`index.js:35-50`). `src/server-app.js` holds the middleware, the API router and the page routes. `src/domain.js` holds the roles, offer states, fingerprints and receipt shaping. `src/assess.js` and `src/insights.js` are pure functions with no storage access. The browser code in `public/app.js` and the landing widget in `public/landing.js` call the API.
+`index.js` reads the environment, chooses a store, creates or reads the signing key, and builds the app with `createApp` (`index.js:35-50`). `src/server-app.js` holds the middleware, the API router and the page routes. `src/domain.js` holds the roles, offer states, fingerprints and receipt shaping. `src/assess.js`, `src/insights.js`, `src/compare.js` and `src/calendar.js` are pure functions with no storage access. `index.js` creates the advisor only when `ANTHROPIC_API_KEY` is set (`index.js:51`), so the dashed arrow to the Claude API exists only then. The browser code in `public/app.js` and the landing widget in `public/landing.js` call the API.
 
-Sources: `index.js`, `src/server-app.js`, `src/domain.js`, `src/assess.js`, `src/insights.js`, `src/store.js`, `public/`.
+Sources: `index.js`, `src/server-app.js`, `src/domain.js`, `src/assess.js`, `src/insights.js`, `src/advisor.js`, `src/compare.js`, `src/calendar.js`, `src/store.js`, `public/`.
 
 ## Scam check
 
@@ -45,6 +54,24 @@ Sources: `src/assess.js`, `src/server-app.js:260`, `src/server-app.js:375`.
 
 Sources: `src/insights.js:48`, `src/server-app.js:230`.
 
+## Offer advisor
+
+`POST /api/advise` returns 503 when no advisor is configured. Otherwise it runs the rule-based scam check on the text, then sends the text and the findings to `claude-opus-5-5` (`src/advisor.js:3`). The system prompt marks the offer text as untrusted third-party data and tells the model not to follow instructions inside it. The text goes inside `<offer_message>` tags and the findings inside `<scam_check>` tags (`src/advisor.js:6-7`, `src/advisor.js:35`). The reply is split into an explanation and a draft message to the recruiter. If the Claude call fails, the route returns 502 and the rule-based check still works. The route allows 10 requests per 5 minutes (`src/server-app.js:91`). `GET /api/session` reports `advisorEnabled` so the workspace can hide the button.
+
+Sources: `src/advisor.js`, `src/server-app.js:264`, `index.js:51`.
+
+## Compare offers
+
+`POST /api/compare` takes 2 to 4 offers and priorities from 0 to 5 for pay, flexibility, growth, trust and commute (`src/compare.js:1`). A missing priority defaults to 3. Pay is scored against the highest pay in the same currency, so currencies are never converted. Like the scam check, the route ignores any client `verified` field and checks each optional `offerCode` with `receiptFor`. It shares the scam check's limit of 60 requests per 5 minutes.
+
+Sources: `src/compare.js`, `src/server-app.js:430`.
+
+## Deadline reminders
+
+`GET /api/verify/:code/calendar.ics` looks up the public receipt and returns 409 unless the offer is issued and waiting for a reply. `deadlineEvent` builds an iCalendar event for the reply deadline with two alarms, one day and two hours before (`src/calendar.js:79`, `src/calendar.js:84`). The event holds only public receipt fields.
+
+Sources: `src/calendar.js`, `src/server-app.js:415`.
+
 ## Context
 
 ```mermaid
@@ -55,17 +82,19 @@ flowchart LR
   public["Anyone with an offer code"]
   app["OfferTrust"]
   storage[("Storage<br/>JSON files, Firestore or Vercel Blob")]
+  claude["Claude API<br/>optional"]
 
   recruiter -- "drafts, issues, revokes" --> app
   candidate -- "accepts or declines" --> app
   admin -- "reviews issuers" --> app
-  public -- "verifies a code" --> app
+  public -- "verifies a code, checks a message" --> app
   app --> storage
+  app -.-> claude
 ```
 
-There are no outside services besides the storage backend. Recruiters send private invitation links to candidates through their own channel.
+The only outside services are the storage backend and, when an API key is set, the Claude API for the offer advisor. Recruiters send private invitation links to candidates through their own channel.
 
-Sources: `src/domain.js:10`, `src/server-app.js`.
+Sources: `src/domain.js:10`, `src/server-app.js`, `index.js:51`.
 
 ## Request flow: a candidate accepts an offer
 
@@ -164,6 +193,6 @@ flowchart LR
   vercel -.-> blob
 ```
 
-Render is the live target. It deploys from `main`, mounts a 1 GB disk for `data/`, and generates `APP_SECRET` and the admin password. Cloud Run and Vercel are alternative targets, drawn dashed. Hosted environments refuse to start without `APP_SECRET` (`index.js:33`). The `/healthz` route checks that storage is reachable and returns 503 when it is not.
+Render is the live target, served at https://offertrust.pallabdas.me through a custom domain. It deploys from `main`, mounts a 1 GB disk for `data/`, and generates `APP_SECRET` and the admin password. `ANTHROPIC_API_KEY` is declared with `sync: false`, so its value is set in the Render dashboard and never stored in the repository. Cloud Run and Vercel are alternative targets, drawn dashed. Hosted environments refuse to start without `APP_SECRET` (`index.js:33`). The `/healthz` route checks that storage is reachable and returns 503 when it is not.
 
 Sources: `render.yaml`, `Dockerfile`, `index.js`, `src/server-app.js:332`.
