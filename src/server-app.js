@@ -12,6 +12,7 @@ import { offerInsights } from './insights.js';
 import { compareOffers } from './compare.js';
 import { deadlineEvent } from './calendar.js';
 import { auditReport } from './audit.js';
+import { verificationBadge, verificationQr } from './badge.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
@@ -427,10 +428,27 @@ export function createApp({
     res.json({ receipt: await receiptFor(req.params.code) });
   });
 
+  function siteOrigin(req) {
+    return req.protocol + '://' + req.get('host');
+  }
+
+  api.get('/verify/:code/badge.svg', verifyLimit, async (req, res) => {
+    const receipt = await receiptFor(req.params.code).catch((error) => {
+      if (error instanceof AppError && error.status === 404) return null;
+      throw error;
+    });
+    res.type('image/svg+xml').send(verificationBadge(receipt?.result ?? 'not-found'));
+  });
+
+  api.get('/verify/:code/qr.svg', verifyLimit, async (req, res) => {
+    const code = codeParam(req.params.code);
+    res.type('image/svg+xml').send(await verificationQr(siteOrigin(req) + '/verify?code=' + encodeURIComponent(code)));
+  });
+
   api.get('/verify/:code/calendar.ics', verifyLimit, async (req, res) => {
     const receipt = await receiptFor(req.params.code);
     if (receipt.status !== 'issued') fail(409, 'Only offers awaiting a reply have a deadline to add.');
-    const origin = req.protocol + '://' + req.get('host');
+    const origin = siteOrigin(req);
     let body;
     try {
       body = deadlineEvent(receipt, { now: clock(), origin });

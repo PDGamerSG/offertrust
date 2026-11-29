@@ -224,3 +224,18 @@ test('offer reads include an audit summary and the full hash chain is available'
   assert.equal(chain.audit.head, detail.audit.head);
   assert.equal((await get('/api/offers/' + code + '/audit')).status, 401);
 });
+
+test('receipts expose a live badge and a QR code as SVG', async (t) => {
+  const get = await harness(t);
+  const session = JSON.parse((await get('/api/session')).text);
+  const badge = await get('/api/verify/' + session.sampleCode + '/badge.svg');
+  assert.equal(badge.status, 200);
+  assert.match(badge.headers.get('content-type'), /image\/svg\+xml/);
+  assert.match(badge.text, /Verified/);
+  const missing = await get('/api/verify/OT-ABCDEF123456-ABCDEF12345678/badge.svg');
+  assert.match(missing.text, /Not found/);
+  const qr = await get('/api/verify/' + session.sampleCode + '/qr.svg');
+  assert.equal(qr.status, 200);
+  assert.match(qr.text, /^<svg/);
+  assert.equal((await get('/api/verify/not-a-code/qr.svg')).status, 404);
+});

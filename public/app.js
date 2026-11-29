@@ -508,7 +508,9 @@ function offerDetail(offer, invite, audit) {
         ${!candidate && invite && html`<section class="panel sharing-panel"><h2>Share this offer</h2><p>Send the private link only to the intended candidate. Anyone with it can open the offer and respond.</p>
           <button type="button" class="button primary full" data-action="copy" data-copy="${privateUrl}">${icon('lock', 17)} Copy private invitation</button>
           <button type="button" class="button secondary full" data-action="copy" data-copy="${location.origin + verificationUrl}">${icon('link', 17)} Copy public receipt</button>
+          <button type="button" class="button ghost full" data-action="copy" data-copy="${badgeSnippet(offer.code)}">${icon('shield', 17)} Copy verification badge</button>
         </section>`}
+        ${!isDraft && html`<section class="panel qr-panel"><img src="/api/verify/${encodeURIComponent(offer.code)}/qr.svg" width="120" height="120" alt="QR code for the public receipt of this offer"><div><h2>Scan to verify</h2><p>This code opens the public receipt. It prints with the offer.</p></div></section>`}
         ${timeline(offer, audit)}
       </div>
     </div>`;
@@ -558,6 +560,12 @@ function checkRow(symbol, title, description, passed) {
   return html`<div class="receipt-check"><span class="stat-icon ${passed ? 'mint' : 'sand'}">${icon(symbol, 19)}</span><div><strong>${title}</strong><p>${description}</p></div></div>`;
 }
 
+function badgeSnippet(code) {
+  const base = location.origin;
+  const encoded = encodeURIComponent(code);
+  return `<a href="${base}/verify?code=${encoded}"><img src="${base}/api/verify/${encoded}/badge.svg" alt="OfferTrust verification status" height="22"></a>`;
+}
+
 function verificationPage(code, receipt, error) {
   const copy = receipt && receiptCopy[receipt.result];
   return html`
@@ -590,6 +598,13 @@ function verificationPage(code, receipt, error) {
             <div><dt>Offer code</dt><dd><code>${receipt.code}</code></dd></div>
             <div><dt>Record fingerprint</dt><dd><code>${receipt.fingerprint}</code></dd></div>
           </dl>
+          <div class="receipt-share">
+            <img class="receipt-qr" src="/api/verify/${encodeURIComponent(receipt.code)}/qr.svg" width="112" height="112" alt="QR code that opens this receipt">
+            <div><h4>Share this receipt</h4><p>Scan the code to open this page, or embed the live badge in an offer letter or email signature.</p>
+              <img class="receipt-badge" src="/api/verify/${encodeURIComponent(receipt.code)}/badge.svg" alt="Live OfferTrust badge for this offer" height="22">
+              <button class="button ghost compact" type="button" data-action="copy" data-copy="${badgeSnippet(receipt.code)}">${icon('link', 15)} Copy badge HTML</button>
+            </div>
+          </div>
           <div class="receipt-actions">
             ${receipt.status === 'issued' && html`<a class="button secondary compact" href="/api/verify/${encodeURIComponent(receipt.code)}/calendar.ics" download>${icon('calendar', 16)} Add reply deadline to calendar</a>`}
             <a class="button secondary compact" href="/check?code=${encodeURIComponent(receipt.code)}" data-link>${icon('radar', 16)} Scam-check a message about this offer</a>

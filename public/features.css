@@ -14,3 +14,15 @@
 .audit-index { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #edf2ff; color: #2541c4; font-size: 11px; font-weight: 700; flex: none; }
 .audit-chain code, .audit-head code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; color: #4f5d78; }
 .audit-head { font-size: 12px; color: var(--muted, #647087); }
+
+/* Receipt sharing: QR and badge */
+.receipt-share { display: flex; gap: 16px; align-items: center; margin-top: 16px; padding: 14px; border: 1px solid var(--line, #e0e5ef); border-radius: 10px; background: #fff; }
+.receipt-share h4 { margin: 0 0 4px; font-size: 14px; }
+.receipt-share p { margin: 0 0 8px; font-size: 13px; color: var(--muted, #647087); }
+.receipt-share > div { display: grid; gap: 6px; justify-items: start; }
+.receipt-qr, .qr-panel img { border: 1px solid var(--line, #e0e5ef); border-radius: 8px; background: #fff; padding: 4px; flex: none; }
+.qr-panel { display: flex; gap: 14px; align-items: center; padding: 16px; }
+.qr-panel h2 { margin: 0 0 4px; font-size: 16px; }
+.qr-panel p { margin: 0; font-size: 13px; color: var(--muted, #647087); }
+@media (max-width: 660px) { .receipt-share { flex-direction: column; align-items: flex-start; } }
+@media print { .qr-panel { break-inside: avoid; border: 0; box-shadow: none; } }
