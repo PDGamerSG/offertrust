@@ -425,6 +425,8 @@ test('assistant tools run with the caller\'s session and validate their inputs',
       scam: await tools.scam_check({ text: 'Pay a refundable registration fee of Rs 2500 today to confirm your seat.', sender: 'hr.recruit.team@gmail.com', offer_code: 'OT-SAMPLE-D4A2194F7BC2D0' }),
       pay: await tools.pay_check({ title: 'Product Designer', location: 'Bengaluru', annual_pay: 700000, currency: 'INR', experience_years: 3 }),
       offers: await tools.my_offers(),
+      links: await tools.check_links({ text: 'See https://lnfosys.com/jobs', employer: 'Infosys' }),
+      headers: await tools.check_email_headers({ headers: 'Authentication-Results: mx; spf=fail\nFrom: "HR" <hr@wipro-hr.top>' }),
     };
     return { reply: 'ok', calls: [], model: 'test-model' };
   };
@@ -440,6 +442,9 @@ test('assistant tools run with the caller\'s session and validate their inputs',
   assert.equal(captured.scam.offerCode.result, 'verified');
   assert.equal(captured.pay.location.id, 'bengaluru');
   assert.deepEqual(captured.offers, { signedIn: false });
+  assert.equal(captured.links.links[0].verdict, 'danger');
+  assert.equal(captured.headers.from.domain, 'wipro-hr.top');
+  assert.equal(captured.headers.level, 'high');
 
   const login = await fetch(base + '/api/demo', json({ role: 'candidate' }));
   const candidate = login.headers.get('set-cookie').split(';')[0];
@@ -451,4 +456,29 @@ test('assistant tools run with the caller\'s session and validate their inputs',
   const admin = (await fetch(base + '/api/demo', json({ role: 'admin' }, candidate))).headers.get('set-cookie').split(';')[0];
   await ask(admin);
   assert.equal(captured.offers.role, 'admin');
+});
+
+test('the link and email check routes inspect text and validate input', async (t) => {
+  const get = await harness(t);
+  assert.equal((await get('/inspect')).status, 200);
+  const links = await get('/api/inspect/links', json({ text: 'Onboard at https://infosys-careers.top/start today', employer: 'Infosys' }));
+  assert.equal(links.status, 200);
+  assert.equal(JSON.parse(links.text).links[0].verdict, 'danger');
+  assert.equal((await get('/api/inspect/links', json({ text: '' }))).status, 422);
+  const headers = await get('/api/inspect/headers', json({ headers: 'Authentication-Results: mx; spf=fail; dmarc=fail\nFrom: "HR" <hr@wipro-hr.top>' }));
+  assert.equal(headers.status, 200);
+  assert.equal(JSON.parse(headers.text).level, 'high');
+  assert.equal((await get('/api/inspect/headers', json({ headers: 'Subject: nothing to read here' }))).status, 422);
+});
+
+test('the scam check flags lookalike sender domains and dangerous links', async (t) => {
+  const get = await harness(t);
+  const result = JSON.parse((await get('/api/assess', json({
+    text: 'Your interview with HR went well. Download the onboarding app from http://203.0.113.9/offer.apk to continue.',
+    sender: 'talent@lnfosys.com', employer: 'Infosys',
+  }))).text);
+  const found = result.signals.map((signal) => signal.id);
+  assert.ok(found.includes('lookalike_domain'));
+  assert.ok(found.includes('dangerous_link'));
+  assert.equal(result.level, 'high');
 });

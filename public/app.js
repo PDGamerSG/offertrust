@@ -2,6 +2,7 @@ import { api, app, csvCell, empty, html, icon, initials, navLink, notify, pageHe
 import { auditView, candidateInbox, dashboard, insightsPage, offerDetail, offerForm, offerTable, options, reviewPage } from './js/offers.js';
 import { adviceView, assessmentView, benchmarkPage, benchmarkView, checkPage, comparePage, comparisonView, negotiatePage, negotiationView, placeBand, scamExample } from './js/tools.js';
 import { batchView, verificationPage } from './js/verification.js';
+import { headerExample, headersView, inspectPage, linkExample, linksView } from './js/inspect.js';
 import { developersPage } from './js/developers.js';
 import { assistantPage, clearConversation, conversationView, loadConversation, saveConversation } from './js/assistant.js';
 
@@ -11,7 +12,7 @@ function shell(path, content) {
   const offers = path === '/app' || path.startsWith('/offers');
   const candidate = path === '/candidate' || path === '/offer';
   const review = path === '/review';
-  const label = path === '/assistant' ? 'Ask OfferTrust' : path === '/developers' ? 'Developer API' : path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
+  const label = path === '/inspect' ? 'Link and email check' : path === '/assistant' ? 'Ask OfferTrust' : path === '/developers' ? 'Developer API' : path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
     <div class="layout">
       <aside class="sidebar">
@@ -35,6 +36,7 @@ function shell(path, content) {
             <p>Assistant</p>
             ${navLink('/assistant', 'Ask OfferTrust', 'spark', path === '/assistant')}
             ${navLink('/check', 'Scam check', 'radar', path === '/check')}
+            ${navLink('/inspect', 'Link and email check', 'link', path === '/inspect')}
             ${navLink('/compare', 'Compare offers', 'scale', path === '/compare')}
             ${navLink('/benchmark', 'Pay check', 'coins', path === '/benchmark')}
             ${navLink('/negotiate', 'Negotiation coach', 'message', path === '/negotiate')}
@@ -182,6 +184,8 @@ async function route({ focus = true } = {}) {
       content = checkPage({ offerCode: (new URLSearchParams(location.search).get('code') || '').slice(0, 48) });
     } else if (path === '/compare') {
       content = comparePage();
+    } else if (path === '/inspect') {
+      content = inspectPage();
     } else if (path === '/assistant') {
       content = assistantPage();
     } else if (path === '/developers') {
@@ -306,6 +310,14 @@ async function clickAction(control) {
     form.elements.message.value = control.dataset.text;
     form.requestSubmit();
     return;
+  }
+  if (action === 'inspect-example') {
+    const form = document.querySelector('[data-form=' + control.dataset.kind + ']');
+    if (control.dataset.kind === 'links') {
+      form.elements.text.value = linkExample.text;
+      form.elements.employer.value = linkExample.employer;
+    } else form.elements.headers.value = headerExample;
+    return form.querySelector('textarea').focus();
   }
   if (action === 'assistant-reset') {
     clearConversation();
@@ -489,6 +501,18 @@ app.addEventListener('submit', async (event) => {
       const target = document.querySelector('#benchmark-result');
       render(target, benchmarkView(result, payload.annualPay));
       placeBand(target);
+      target.querySelector('h2')?.setAttribute('tabindex', '-1');
+      target.querySelector('h2')?.focus();
+    } else if (kind === 'links') {
+      const payload = { text: body.text };
+      if (body.employer?.trim()) payload.employer = body.employer.trim();
+      const target = document.querySelector('#links-result');
+      render(target, linksView(await api('/inspect/links', 'POST', payload)));
+      target.querySelector('h2')?.setAttribute('tabindex', '-1');
+      target.querySelector('h2')?.focus();
+    } else if (kind === 'headers') {
+      const target = document.querySelector('#headers-result');
+      render(target, headersView(await api('/inspect/headers', 'POST', { headers: body.headers })));
       target.querySelector('h2')?.setAttribute('tabindex', '-1');
       target.querySelector('h2')?.focus();
     } else if (kind === 'batch') {

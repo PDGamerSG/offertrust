@@ -3,11 +3,14 @@ import { assessOffer, senderOf, withExtraSignals } from '../assess.js';
 import { compareOffers } from '../compare.js';
 import { LOCATIONS, benchmarkOffer } from '../benchmark.js';
 import { ASKS, templateDraft, validateNegotiation } from '../negotiate.js';
+import { inspectLinks } from '../links.js';
+import { analyzeHeaders } from '../headers.js';
 import {
   CHANNELS, REASONS, addReport, buildReport, publicReport, reportKeys, reputation, reputationSignal, reviewReport,
 } from '../reports.js';
 
-// Candidate tools and community reports: scam check, advisor, reports, pay check, negotiation coach and comparison.
+// Candidate tools and community reports: scam check, advisor, reports, link and email header checks,
+// pay check, negotiation coach and comparison.
 export function registerToolRoutes(api, {
   store, clock, receiptFor, requireRole, advisor, negotiator, limits: { assessLimit, adviseLimit, reportLimit },
 }) {
@@ -109,18 +112,25 @@ export function registerToolRoutes(api, {
     });
   });
 
+  function validated(handler) {
+    return (req, res) => {
+      try {
+        res.json(handler(req.body ?? {}));
+      } catch (error) {
+        if (error.status === 422) fail(422, error.message);
+        throw error;
+      }
+    };
+  }
+
+  api.post('/inspect/links', assessLimit, validated(inspectLinks));
+  api.post('/inspect/headers', assessLimit, validated(analyzeHeaders));
+
   api.get('/benchmark/locations', (req, res) => {
     res.json({ locations: LOCATIONS.map(({ id, label, currency }) => ({ id, label, currency })) });
   });
 
-  api.post('/benchmark', assessLimit, (req, res) => {
-    try {
-      res.json(benchmarkOffer(req.body ?? {}));
-    } catch (error) {
-      if (error.status === 422) fail(422, error.message);
-      throw error;
-    }
-  });
+  api.post('/benchmark', assessLimit, validated(benchmarkOffer));
 
   api.get('/negotiate/asks', (req, res) => {
     res.json({ asks: Object.entries(ASKS).map(([id, label]) => ({ id, label })) });

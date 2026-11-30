@@ -52,6 +52,8 @@ const Receipt = {
   },
 };
 
+const Finding = { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, severity: { enum: ['high', 'medium', 'low', 'good'] }, detail: { type: 'string' } } };
+
 const Assessment = {
   type: 'object',
   properties: {
@@ -127,6 +129,16 @@ export function openApiDocument(serverUrl = '/') {
       '/api/assess': { post: operation('Candidate tools', 'Score a pasted offer message for scam signals', { limit: '60 requests per 5 minutes', request: { type: 'object', required: ['text'], properties: { text: { type: 'string', minLength: 20, maxLength: 6000 }, sender: { type: 'string' }, employer: { type: 'string' }, salary: { type: 'number' }, offerCode: { type: 'string' } } }, response: { $ref: '#/components/schemas/Assessment' } }) },
       '/api/advise': { post: operation('Candidate tools', 'Plain-English explanation and draft reply from Claude (503 when not configured)', { limit: '10 requests per 5 minutes', request: { type: 'object', required: ['text'], properties: { text: { type: 'string' }, sender: { type: 'string' }, employer: { type: 'string' } } } }) },
       '/api/assistant': { post: operation('Candidate tools', 'Ask OfferTrust: a conversational assistant that runs the verifier, scam check, pay check, and offer summary as needed (Claude when configured, otherwise built-in rules)', { limit: '30 requests per 5 minutes', request: { type: 'object', required: ['messages'], properties: { messages: { type: 'array', maxItems: 12, items: { type: 'object', required: ['role', 'content'], properties: { role: { enum: ['user', 'assistant'] }, content: { type: 'string', maxLength: 4000 } } } } } } }) },
+      '/api/inspect/links': { post: operation('Candidate tools', 'Find links in a message and flag lookalike domains, hidden destinations, and app downloads', {
+        limit: '60 requests per 5 minutes',
+        request: { type: 'object', required: ['text'], properties: { text: { type: 'string', maxLength: 6000 }, employer: { type: 'string', maxLength: 200 } } },
+        response: { type: 'object', properties: { verdict: { type: 'string' }, summary: open, links: { type: 'array', items: { type: 'object', properties: { link: { type: 'string' }, host: { type: 'string' }, domain: { type: 'string' }, verdict: { enum: ['danger', 'caution', 'ok'] }, findings: { type: 'array', items: Finding } } } } } },
+      }) },
+      '/api/inspect/headers': { post: operation('Candidate tools', 'Read raw email headers and check SPF, DKIM, DMARC, Reply-To, and lookalike sender domains', {
+        limit: '60 requests per 5 minutes',
+        request: { type: 'object', required: ['headers'], properties: { headers: { type: 'string', minLength: 20, maxLength: 20000 } } },
+        response: { type: 'object', properties: { from: open, replyTo: open, auth: open, score: { type: 'integer' }, level: { enum: ['low', 'medium', 'high'] }, verdict: { type: 'string' }, findings: { type: 'array', items: Finding } } },
+      }) },
       '/api/reports/options': { get: operation('Candidate tools', 'Channels and reasons accepted by scam reports') },
       '/api/reports': {
         post: operation('Candidate tools', 'Report a scam sender, website, or offer code', { limit: '10 requests per 15 minutes', request: { type: 'object', properties: { sender: { type: 'string' }, offerCode: { type: 'string' }, channel: { type: 'string' }, reason: { type: 'string' }, note: { type: 'string', maxLength: 280 } } } }),
