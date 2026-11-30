@@ -31,7 +31,9 @@ export function registerToolRoutes(api, {
     const verified = receipt?.result === 'verified';
     let assessment;
     try {
-      assessment = assessOffer({ ...input, verified, verifiedOffer: verified ? { company: receipt.company, demo: receipt.demo === true } : null });
+      assessment = assessOffer({
+        ...input, verified, verifiedOffer: verified ? { company: receipt.company, demo: receipt.demo === true, domain: receipt.issuerDomain ?? null } : null,
+      });
     } catch (error) {
       if (error.status === 422) fail(422, error.message);
       throw error;

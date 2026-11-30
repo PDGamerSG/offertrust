@@ -51,6 +51,7 @@ const Receipt = {
     result: { enum: ['verified', 'expired', 'revoked', 'issuer-unverified', 'integrity-failed'] },
     issuerVerified: { type: 'boolean' }, integrityPassed: { type: 'boolean' }, fingerprint: { type: 'string' },
     letterRegistered: { type: 'boolean', description: 'True when the issuer registered an offer letter file fingerprint.' },
+    issuerDomain: { type: ['string', 'null'], description: 'Company domain the issuer proved control of with a DNS TXT record, or null.' },
   },
 };
 
@@ -96,6 +97,13 @@ export function openApiDocument(serverUrl = '/') {
       '/api/login': { post: operation('Session', 'Sign in as a recruiter or the administrator', { limit: '24 requests per 15 minutes', request: { type: 'object', properties: { email: { type: 'string' }, password: { type: 'string' } } } }) },
       '/api/logout': { post: operation('Session', 'Clear the session cookie') },
       '/api/invite': { post: operation('Session', 'Exchange a private invitation for a candidate session', { limit: '24 requests per 15 minutes', request: { type: 'object', properties: { code: { type: 'string' }, token: { type: 'string' } } } }) },
+      '/api/domain': { get: operation('Session', 'The TXT record that proves the recruiter controls their work email domain, and when it was verified', { auth: true,
+        response: { type: 'object', properties: { domain: { type: 'string' }, eligible: { type: 'boolean' }, name: { type: 'string' }, type: { const: 'TXT' }, value: { type: 'string' }, verifiedAt: { type: ['string', 'null'], format: 'date-time' } } },
+      }) },
+      '/api/domain/check': { post: operation('Session', 'Look up the TXT record now and mark the domain verified when it matches', {
+        auth: true, limit: '24 requests per 15 minutes', request: { type: 'object', maxProperties: 0 },
+        response: { type: 'object', properties: { found: { type: 'boolean' }, records: { type: 'integer' }, verifiedAt: { type: ['string', 'null'], format: 'date-time' } } },
+      }) },
       '/api/offers': {
         get: operation('Offers', 'List offers visible to the signed-in recruiter or candidate', { auth: true, response: { type: 'object', properties: { offers: { type: 'array', items: { $ref: '#/components/schemas/Offer' } } } } }),
         post: operation('Offers', 'Create a draft offer (approved recruiters)', { auth: true, request: { $ref: '#/components/schemas/Terms' } }),

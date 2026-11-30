@@ -309,3 +309,51 @@ test('editing a draft can attach and remove the letter fingerprint', async (t) =
   assert.equal(cleared.status, 200);
   assert.equal(cleared.body.offer.letterHash, undefined);
 });
+
+test('a recruiter proves their domain by DNS and receipts and scam checks use it', async (t) => {
+  const published = new Map();
+  const resolveTxt = async (name) => {
+    if (!published.has(name)) throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' });
+    return [[published.get(name)]];
+  };
+  const h = await harness(t, { resolveTxt });
+  const recruiter = h.client();
+  const admin = h.client();
+  const visitor = h.client();
+  const signup = await recruiter('/api/register', 'POST', {
+    name: 'Alex Rivera', email: 'alex@northstarlabs.example', password: 'tests-only-recruiter-pass',
+    company: 'Northstar Labs', evidence: 'Reviewed via the company HR team.',
+  });
+  assert.equal(signup.status, 201);
+  const challenge = (await recruiter('/api/domain')).body;
+  assert.equal(challenge.name, '_offertrust.northstarlabs.example');
+  assert.equal(challenge.verifiedAt, null);
+  const missing = await recruiter('/api/domain/check', 'POST', {});
+  assert.deepEqual([missing.body.found, missing.body.verifiedAt], [false, null]);
+  published.set(challenge.name, challenge.value);
+  const verified = await recruiter('/api/domain/check', 'POST', {});
+  assert.equal(verified.body.found, true);
+  assert.equal(verified.body.verifiedAt, '2030-04-05T10:00:00.000Z');
+  assert.equal((await visitor('/api/domain')).status, 401);
+
+  await admin('/api/login', 'POST', { email, password });
+  const listed = (await admin('/api/recruiters')).body.recruiters.find((item) => item.id === signup.body.actor.id);
+  assert.equal(listed.domain, 'northstarlabs.example');
+  await admin('/api/recruiters/' + signup.body.actor.id + '/review', 'POST', { decision: 'approve', note: 'Checked.' });
+  const { code } = await createAndIssue(recruiter);
+  assert.equal((await visitor('/api/verify/' + code)).body.receipt.issuerDomain, 'northstarlabs.example');
+
+  const text = 'Hello Riley, following your interview rounds we are happy to confirm your offer letter. Your joining date is in April.';
+  const genuine = (await visitor('/api/assess', 'POST', { text, sender: 'talent@northstarlabs.example', offerCode: code })).body;
+  assert.ok(genuine.signals.some((signal) => signal.id === 'issuer_domain'));
+  assert.equal(genuine.level, 'low');
+  const spoofed = (await visitor('/api/assess', 'POST', { text, sender: 'talent@northstar-labs-hr.example', offerCode: code })).body;
+  assert.ok(spoofed.signals.some((signal) => signal.id === 'code_mismatch'));
+
+  const freemail = h.client();
+  await freemail('/api/register', 'POST', {
+    name: 'Sam Free', email: 'sam.recruits@gmail.com', password: 'tests-only-recruiter-pass', company: 'Free Co', evidence: 'Personal mailbox only.',
+  });
+  assert.equal((await freemail('/api/domain')).body.eligible, false);
+  assert.equal((await freemail('/api/domain/check', 'POST', {})).status, 422);
+});

@@ -2,6 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { createHash } from 'node:crypto';
+import { resolveTxt as dnsResolveTxt } from 'node:dns/promises';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
@@ -17,6 +18,7 @@ import { registerToolRoutes } from './routes/tools.js';
 import { registerVerificationRoutes } from './routes/verification.js';
 import { registerAssistantRoutes } from './routes/assistant.js';
 import { openApiDocument } from './openapi.js';
+import { checkDomain, domainChallenge } from './domain-verify.js';
 
 const web = fileURLToPath(new URL('../public/', import.meta.url));
 const sessionName = 'offertrust_session';
@@ -103,7 +105,7 @@ function offerOutput(offer, actor, state, now, secret) {
 
 export function createApp({
   app = express(), store, secret, demoEnabled = false, adminEmail = '', adminPassword = '', secure = false,
-  clock = () => new Date(), advisor = null, negotiator = null, assistant = null,
+  clock = () => new Date(), advisor = null, negotiator = null, assistant = null, resolveTxt = dnsResolveTxt,
 }) {
   if (!store || typeof secret !== 'string' || secret.length < 32) throw new Error('Configure a store and an APP_SECRET with at least 32 characters.');
   const api = express.Router();
@@ -246,6 +248,38 @@ export function createApp({
       return publicMember(member);
     });
     res.json({ recruiter: result });
+  });
+
+  async function signedInMember(actor) {
+    const member = (await store.read(actor.workspace)).members[actor.id];
+    if (!member) fail(404, 'Employer account not found.');
+    return member;
+  }
+
+  api.get('/domain', async (req, res) => {
+    const member = await signedInMember(requireRole(req, 'recruiter'));
+    res.json({ ...domainChallenge(secret, member), verifiedAt: member.domainVerifiedAt ?? null });
+  });
+
+  // Looks up the TXT record and, when it matches, records that this recruiter controls the domain.
+  api.post('/domain/check', authLimit, async (req, res) => {
+    const actor = requireRole(req, 'recruiter');
+    const challenge = domainChallenge(secret, await signedInMember(actor));
+    let lookup;
+    try {
+      lookup = await checkDomain(resolveTxt, challenge);
+    } catch (error) {
+      if (error.status) fail(error.status, error.message);
+      throw error;
+    }
+    const member = !lookup.found ? await signedInMember(actor) : await store.change(actor.workspace, (state) => {
+      const record = state.members[actor.id];
+      if (!record) fail(404, 'Employer account not found.');
+      record.domain = challenge.domain;
+      record.domainVerifiedAt = clock().toISOString();
+      return record;
+    });
+    res.json({ ...challenge, verifiedAt: member.domainVerifiedAt ?? null, found: lookup.found, records: lookup.records });
   });
 
   api.get('/offers', async (req, res) => {

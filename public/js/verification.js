@@ -43,6 +43,7 @@ export function verificationPage(code, receipt, error) {
           <div class="receipt-checks">
             ${checkRow('building', 'Employer approval', receipt.issuerVerified ? 'Approved issuer account' : 'Issuer approval unavailable', receipt.issuerVerified)}
             ${checkRow('fingerprint', 'Offer integrity', receipt.integrityPassed ? 'Signature matches the issued terms' : 'Signature does not match the stored terms', receipt.integrityPassed)}
+            ${receipt.issuerDomain && checkRow('link', 'Employer domain', 'The issuer proved control of ' + receipt.issuerDomain + ' with a DNS record. Genuine emails about this offer come from this domain.', true)}
             ${receipt.letterRegistered && checkRow('file', 'Offer letter', 'The issuer signed a fingerprint of the letter file into this offer', true)}
           </div>
           ${receipt.letterRegistered && html`<div class="letter-check">

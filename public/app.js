@@ -181,6 +181,7 @@ async function route({ focus = true } = {}) {
         api('/offers').then((data) => data.offers),
         api('/insights').then((data) => data.insights).catch(() => null),
         api('/activity?limit=6').then((data) => data.activity).catch(() => []),
+        api('/domain').catch(() => null),
       ])) : accessPage();
     } else if (path === '/check') {
       content = checkPage({ offerCode: (new URLSearchParams(location.search).get('code') || '').slice(0, 48) });
@@ -322,6 +323,20 @@ async function clickAction(control) {
       form.elements.employer.value = linkExample.employer;
     } else form.elements.headers.value = headerExample;
     return form.querySelector('textarea').focus();
+  }
+  if (action === 'domain-check') {
+    const status = document.querySelector('#domain-status');
+    status.textContent = 'Looking up the TXT record…';
+    const result = await api('/domain/check', 'POST', {});
+    if (result.found) {
+      await route({ focus: false });
+      notify(result.domain + ' is verified.');
+    } else {
+      status.textContent = result.records
+        ? 'Found ' + result.records + ' TXT ' + (result.records === 1 ? 'record' : 'records') + ', but none match. Check the value and try again.'
+        : 'No TXT record yet. DNS changes can take a few minutes to appear.';
+    }
+    return;
   }
   if (action === 'letter-clear') {
     const form = control.closest('form');
