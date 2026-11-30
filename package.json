@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "DEMO_ENABLED=true node --watch index.js",
-    "check": "for f in index.js src/*.js src/routes/*.js public/*.js; do node --check \"$f\" || exit 1; done",
+    "check": "for f in index.js src/*.js src/routes/*.js public/*.js public/js/*.js; do node --check \"$f\" || exit 1; done",
     "test": "node --test",
     "coverage": "node --test --experimental-test-coverage --test-coverage-exclude='test/**'"
   },

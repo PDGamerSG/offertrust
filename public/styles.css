@@ -787,7 +787,7 @@ form label > input, form label > select, form label > textarea { display: block;
     --neutral: #b4bdd0;
     --subtle: #182033;
     --button: #4566f0;
-    --button-hover: #5675f5;
+    --button-hover: #3657e6;
     --code-bg: #0a0e18;
     --shadow: 0 1px 2px #0008, 0 6px 18px #0006;
   }

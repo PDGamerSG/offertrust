@@ -7,6 +7,8 @@ function fakeTools(log = []) {
     verify_offer: async (input) => { log.push(['verify_offer', input]); return { found: true, code: input.code, company: 'Northline Studio', title: 'Designer', status: 'issued', result: 'verified' }; },
     scam_check: async (input) => { log.push(['scam_check', input]); return { score: 85, level: 'high', verdict: 'Likely a scam.', advice: ['Do not pay any fee.'] }; },
     pay_check: async (input) => { log.push(['pay_check', input]); return { position: 'below', verdict: 'This pay sits below the typical range.', tips: ['Ask for the midpoint.'] }; },
+    check_links: async (input) => { log.push(['check_links', input]); return { links: [{ host: 'infosys-careers.top', verdict: 'danger', findings: [{ label: 'Imitates infosys', severity: 'high' }] }], summary: { danger: 1, caution: 0, ok: 0 }, verdict: '1 of 1 link shows strong signs of a scam.' }; },
+    check_email_headers: async (input) => { log.push(['check_email_headers', input]); return { level: 'high', score: 90, from: { domain: 'wipro-hr.top' }, verdict: 'Not sent by who it claims.', findings: [{ label: 'SPF failed', detail: 'spf=fail', severity: 'high' }] }; },
     my_offers: async () => { log.push(['my_offers', {}]); return { signedIn: true, role: 'recruiter', totals: { all: 4 }, acceptanceRate: 0.5, nudges: [{ message: 'Follow up with Maya.' }] }; },
   };
 }
@@ -91,4 +93,20 @@ test('the model loop reports tool errors back to the model and handles refusals'
   assert.equal(seen[1].messages.at(-1).content[0].is_error, true);
   const refusing = { beta: { messages: { create: async () => ({ stop_reason: 'refusal', content: [] }) } } };
   assert.equal(await createAssistant({ client: refusing })([{ role: 'user', content: 'Hi' }], tools), null);
+});
+
+test('the rule-based router reads pasted email headers and checks links', async () => {
+  const log = [];
+  const headers = 'Received: from vps ([198.51.100.9])\nAuthentication-Results: mx; spf=fail\nFrom: "HR" <hr@wipro-hr.top>\nSubject: Joining';
+  const answer = await routeIntent([{ role: 'user', content: headers }], fakeTools(log));
+  assert.deepEqual(log.map(([name]) => name), ['check_email_headers']);
+  assert.match(answer.reply, /Email headers: high risk/);
+  assert.match(answer.reply, /SPF failed/);
+
+  const links = [];
+  const reply = await routeIntent([{ role: 'user', content: 'Is this link safe? https://infosys-careers.top/apply' }], fakeTools(links));
+  assert.deepEqual(links.map(([name]) => name), ['check_links']);
+  assert.match(reply.reply, /infosys-careers\.top: imitates infosys/);
+  assert.deepEqual(actionsFor(reply.calls).map((action) => action.href), ['/inspect', '/check']);
+  assert.ok(TOOL_DEFINITIONS.some((tool) => tool.name === 'check_email_headers'));
 });

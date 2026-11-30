@@ -2,6 +2,8 @@ import { AppError, fail } from '../domain.js';
 import { benchmarkOffer } from '../benchmark.js';
 import { offerInsights } from '../insights.js';
 import { actionsFor, normalizeConversation, publicCalls, routeIntent } from '../assistant.js';
+import { inspectLinks } from '../links.js';
+import { analyzeHeaders } from '../headers.js';
 
 function optionalText(value, max) {
   return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined;
@@ -52,6 +54,13 @@ export function registerAssistantRoutes(api, {
           ...(typeof experienceYears === 'number' && { experienceYears }),
         });
         return { ...result, band: { ...result.band } };
+      },
+      check_links({ text, employer }) {
+        return inspectLinks({ text: typeof text === 'string' ? text.slice(0, 6000) : text, ...(optionalText(employer, 200) && { employer: employer.trim() }) });
+      },
+      check_email_headers({ headers }) {
+        const report = analyzeHeaders({ headers: typeof headers === 'string' ? headers.slice(0, 20000) : headers });
+        return { ...report, from: report.from && { name: report.from.name, domain: report.from.domain, address: report.from.address } };
       },
       async my_offers() {
         if (!actor) return { signedIn: false };

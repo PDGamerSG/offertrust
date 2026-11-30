@@ -1,6 +1,8 @@
 // "Ask OfferTrust": a conversational assistant that decides which OfferTrust tool fits the user's question.
 // With a Claude client it runs a tool-use loop; without one, a rule-based router picks the tool.
 
+import { extractLinks } from './links.js';
+
 export const ASSISTANT_MODEL = 'claude-opus-5-5';
 const MAX_TURNS = 12;
 const MAX_TOOL_ROUNDS = 4;
@@ -46,6 +48,23 @@ export const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'check_links',
+    description: 'Inspect web addresses for scam tricks: lookalike employer domains (for example infosys-careers.top), raw IP hosts, look-alike characters, hidden destinations after an @ sign, short links, free website builders, and app downloads. Nothing is opened. Use when the user asks whether a link or website is safe, or pastes links from a recruiter.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'Text containing one or more links' },
+        employer: { type: 'string', description: 'Company the links claim to belong to, if known' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'check_email_headers',
+    description: 'Analyse raw email headers (from "Show original" or "View source") to see who really sent a recruiter email: SPF, DKIM and DMARC results, Reply-To and Return-Path mismatches, lookalike sender domains, and display-name tricks. Use when the user pastes headers such as Received:, Authentication-Results: or From: lines.',
+    input_schema: { type: 'object', properties: { headers: { type: 'string', description: 'The raw header block' } }, required: ['headers'] },
+  },
+  {
     name: 'my_offers',
     description: 'Summarise the signed-in user\'s offers. For a recruiter: totals, acceptance rate, offers expiring soon, and ranked next steps. For a candidate: their offer and its status. Use when the user asks about "my offers", their pipeline, or what to do next.',
     input_schema: { type: 'object', properties: {} },
@@ -81,6 +100,8 @@ function summarize(name, result) {
   if (name === 'scam_check') return `${result.level} risk, ${result.score}/100`;
   if (name === 'pay_check') return result.position === 'unknown' ? 'Currency does not match the location' : `${result.position.replace('-', ' ')} the typical range`;
   if (name === 'my_offers') return result.signedIn ? `${result.role} summary` : 'Not signed in';
+  if (name === 'check_links') return result.links.length === 0 ? 'No links found' : `${result.summary.danger} dangerous, ${result.summary.caution} caution, ${result.summary.ok} clear`;
+  if (name === 'check_email_headers') return `${result.level} risk, sent as ${result.from?.domain ?? 'unknown'}`;
   return 'Done';
 }
 
@@ -94,6 +115,10 @@ export function actionsFor(calls) {
       if (['below', 'well-below'].includes(call.result.position)) actions.push({ label: 'Draft a counter-offer', href: '/negotiate' });
     }
     if (call.name === 'my_offers' && call.result?.role === 'recruiter') actions.push({ label: 'Open hiring insights', href: '/insights' });
+    if (['check_links', 'check_email_headers'].includes(call.name) && !call.result?.error) {
+      actions.push({ label: 'Open the link and email check', href: '/inspect' });
+      if (call.result.level === 'high' || call.result.summary?.danger > 0) actions.push({ label: 'Report this sender', href: '/check' });
+    }
   }
   return [...new Map(actions.map((action) => [action.href, action])).values()].slice(0, 3);
 }
@@ -153,6 +178,8 @@ export function createAssistant({ client }) {
 
 const PAY_WORDS = /\b(salary|pay|ctc|lpa|package|compensation|stipend|per annum|annual)\b/i;
 const OFFERS_WORDS = /\b(my offers?|pipeline|next steps?|what should i do|insights|expiring|follow up)\b/i;
+const LINK_WORDS = /\b(link|links|url|website|site|page|click|open|safe|legit|genuine|real)\b/i;
+const HEADER_LINE = /^(?:received|authentication-results|return-path|dkim-signature|arc-authentication-results|received-spf|message-id|reply-to|from|to|subject|date):/gim;
 const SCAM_HINTS = /\b(fee|deposit|whatsapp|telegram|registration|refundable|aadhaar|pan card|bank|otp|selected|urgent|within 24 hours|gift card|crypto)\b/i;
 
 function parsePay(text) {
@@ -189,13 +216,35 @@ export async function routeIntent(conversation, tools) {
       ? `${code} is a ${receipt.status} offer from ${receipt.company} for ${receipt.title}. Result: ${receipt.result === 'verified' ? 'verified, the issuer is approved and the signed terms match' : receipt.result.replace('-', ' ')}.`
       : `I could not find ${code}. Treat the offer with caution and ask the employer for a code you can verify.`);
   }
+  const headerLines = latest.match(HEADER_LINE)?.length ?? 0;
+  if (headerLines >= 3 && /^from:/im.test(latest)) {
+    const report = await call('check_email_headers', { headers: latest });
+    if (!report.error) {
+      lines.push(`Email headers: ${report.level} risk. ${report.verdict}`);
+      const top = report.findings?.find((finding) => finding.severity !== 'good');
+      if (top) lines.push(`${top.label}. ${top.detail}`);
+    }
+    return { reply: lines.join('\n\n'), calls };
+  }
+  const links = extractLinks(latest);
   const pastedMessage = latest.length >= 160 && /\b(offer|recruit|hr|interview|selected|joining)\b/i.test(latest);
+  let scamChecked = false;
   if (latest.length >= 40 && (SCAM_HINTS.test(latest) || pastedMessage) && !OFFERS_WORDS.test(latest)) {
+    scamChecked = true;
     const sender = latest.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0];
     const assessment = await call('scam_check', { text: latest, ...(sender && { sender }), ...(code && { offer_code: code }) });
     if (!assessment.error) {
       lines.push(`Scam check: ${assessment.level} risk (${assessment.score}/100). ${assessment.verdict}`);
       if (assessment.advice?.[0]) lines.push(assessment.advice[0]);
+    }
+  }
+  if (links.length > 0 && (LINK_WORDS.test(latest) || !scamChecked)) {
+    const inspection = await call('check_links', { text: latest });
+    if (!inspection.error) {
+      lines.push(inspection.verdict);
+      for (const link of inspection.links.filter((item) => item.verdict !== 'ok').slice(0, 2)) {
+        lines.push(`${link.host}: ${link.findings.filter((finding) => finding.severity !== 'good').map((finding) => finding.label.toLowerCase()).join('; ')}.`);
+      }
     }
   }
   if (PAY_WORDS.test(latest)) {
@@ -215,7 +264,7 @@ export async function routeIntent(conversation, tools) {
     else lines.push(...summary.offers.map((offer) => `${offer.title} at ${offer.company}: ${offer.status}, reply by ${offer.expiresOn}.`));
   }
   if (lines.length === 0) {
-    lines.push('I can verify an offer code, check a recruiter message for scam signs, tell you whether pay looks fair, or summarise your offers. Paste a message or an offer code to start.');
+    lines.push('I can verify an offer code, check a recruiter message or link for scam signs, read email headers to see who really sent a message, tell you whether pay looks fair, or summarise your offers. Paste a message, a link, or an offer code to start.');
   }
   return { reply: lines.filter(Boolean).join('\n\n'), calls };
 }
