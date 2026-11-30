@@ -11,7 +11,7 @@ Live link: [offertrust.pallabdas.me](https://offertrust.pallabdas.me/)
        alt="OfferTrust landing page with the headline 'Every job offer, with a receipt.' above three cards: a recruiter's issued offer, a candidate's private invitation, and a verified public receipt">
 </p>
 
-OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review the terms and respond through private invitations, and anyone can check an offer code on a public receipt without seeing the candidate's identity or salary. Job seekers get a toolkit around the offer: a scam check that learns from other candidates' reports, a pay check against typical ranges, offer comparison, and a negotiation coach. Recruiters get hiring insights, an activity feed, QR codes and live verification badges, and every offer timeline is chained so edits cannot go unnoticed. Background-check teams can verify offers in bulk or through a documented API. It was built for **PromptWars**, for the challenge **OfferTrust – A Transparent and Verified Recruitment Offer Portal**, in the recruitment and HR trust vertical.
+OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review the terms and respond through private invitations, and anyone can check an offer code on a public receipt without seeing the candidate's identity or salary. Job seekers get a toolkit around the offer: a scam check that learns from other candidates' reports, a link and email header check that catches lookalike employer domains, a way to prove an offer letter file is unaltered, a pay check against typical ranges, offer comparison, and a negotiation coach. Recruiters get hiring insights, an activity feed, QR codes and live verification badges, and every offer timeline is chained so edits cannot go unnoticed. Background-check teams can verify offers in bulk or through a documented API. It was built for **PromptWars**, for the challenge **OfferTrust – A Transparent and Verified Recruitment Offer Portal**, in the recruitment and HR trust vertical.
 
 This repository holds the Node.js and Express server, the offer rules and signing logic, the candidate and recruiter tools, three storage backends (local JSON files, Google Cloud Firestore, Vercel Blob), the landing page and the single-page workspace, the test suite, and the deployment files for Render, Cloud Run and Vercel.
 
@@ -26,8 +26,10 @@ Job offers usually travel as email attachments and chat messages. A candidate ca
 | Feature | What it does |
 | --- | --- |
 | Issuer review | An admin approves, rejects or suspends recruiters based on their employer claim and evidence. Offers from an issuer that is not approved stop verifying. |
+| Employer domain verification | A recruiter proves control of their work email domain by publishing a TXT record at `_offertrust.<domain>`. Receipts then show the verified domain, and the scam check treats mail from any other domain about that offer code as a high-risk mismatch. |
 | Signed offers | Issuing an offer locks its terms and stores an HMAC-SHA256 fingerprint of them. |
 | Private candidate decisions | A candidate opens a private invitation link that signs them into that one offer, where they accept or decline. |
+| Before you accept | Next to an open offer, the candidate sees a checklist built from the public receipt: signed terms, issuer approval, the verified company domain to expect emails from, whether a letter file is registered, the timeline check, days left to reply, and a reminder that genuine employers never charge fees. |
 | Public verifier | Anyone enters an offer code and sees the employer, issuer approval, offer status and fingerprint. Name, email, pay and notes stay hidden. |
 | Scam check | Anyone pastes an offer message and gets a risk score from 0 to 100, a verdict, the warning signs found with the text that triggered them, and advice. Nothing is stored. |
 | Hiring insights | A recruiter sees offer totals, acceptance rate, median reply time, offers expiring within 7 days, and ranked next steps. |
@@ -35,10 +37,14 @@ Job offers usually travel as email attachments and chat messages. A candidate ca
 | Compare offers | A candidate ranks 2 to 4 offers by their own priorities (pay, flexibility, growth, verified employer, commute). Offer codes are verified on the server. |
 | Deadline reminders | Any issued offer's public receipt can be added to a calendar as an `.ics` event with alerts one day and two hours before the reply deadline. |
 | CSV export | Recruiters download their offers as CSV with spreadsheet formula prefixes neutralised. |
-| Ask OfferTrust | A chat assistant that reads the question and runs the right checks: it verifies offer codes, scam-checks pasted messages, places pay in a range, and summarises the caller's own offers. Claude drives a tool-use loop when a key is set; a rule-based router answers otherwise. Every tool runs with the caller's own session. |
+| Ask OfferTrust | A chat assistant that reads the question and runs the right checks: it verifies offer codes, scam-checks pasted messages, checks links and email headers, places pay in a range, and summarises the caller's own offers. Claude drives a tool-use loop when a key is set; a rule-based router answers otherwise. Every tool runs with the caller's own session. |
 | Tamper-evident timeline | Every change to an offer is recorded with who made it and when, and chained with SHA-256. The offer page shows whether the chain is intact and can list every hash. |
 | Verification badges and QR codes | Each receipt has a QR code that opens it and an embeddable SVG badge that always shows the live result. Both print with the offer. |
 | Batch verification | Background-check and HR teams verify up to 25 offer codes at once and download the results as CSV. |
+| Link check | Finds every link in a message and flags lookalike employer domains (`infosys-careers.top`, `lnfosys.com`), raw IP hosts, look-alike international characters, destinations hidden after an `@`, short links, free site builders, risky domain endings and app downloads. Nothing is opened. |
+| Email header check | Reads the raw headers of a recruiter email and shows the provider's SPF, DKIM and DMARC results, whether replies or bounces go elsewhere, display names that show a different address, and lookalike sender domains. Passing checks on a free mailbox earn no credit. |
+| Offer letter fingerprint | A recruiter attaches the letter file to a draft. The browser computes its SHA-256, which is signed into the offer when it is issued. A candidate picks their copy on the public receipt and learns whether it matches; the file never leaves their device. |
+| Scam trends | A public page shows what candidates reported over the last 12 weeks: reports per week, what scammers asked for, where they made contact, and company domains a reviewer has confirmed. Counts only; no report text or personal addresses. |
 | Community scam reports | Anyone can report a scam sender, website or offer code. Two open reports, or one confirmed by the admin, add a high-risk signal to every later scam check for that sender. |
 | Pay check | A candidate sees where an offer sits against illustrative pay ranges for the role family, city and experience, with negotiation tips and a scam warning for unrealistic pay. |
 | Negotiation coach | A candidate picks what to ask for and gets a ready-to-send counter-offer email with talking points. Claude writes it when a key is set; a built-in template writes it otherwise. |
@@ -105,7 +111,7 @@ The public verifier shows only the employer, issuer approval, offer status, and 
 
 ### Scam check
 
-`src/assess.js` runs 16 rules over the pasted text and the optional sender, role, employer and pay. Thirteen rules add risk: upfront fees, requests for bank or ID details, crypto or gift card payment, chat-only interviews, pressure to act fast, a free email sender for a named employer, a sender domain that does not match the employer, unrealistic pay, selection without an interview, a vague role, shouty formatting, requests for secrecy, and shortened links. Three rules lower risk: an offer code that passes OfferTrust verification, a sender on the employer's own domain, and a described formal hiring process. The server checks the offer code with the same logic as the public verifier, and the response says whether the code was verified, not found, expired, revoked, from an unapproved issuer, or failed its integrity check. The score is clamped to 0 to 100. A score of 60 or more is high risk, 30 or more is medium, and lower is low.
+`src/assess.js` runs its rules over the pasted text and the optional sender, role, employer and pay. Rules that add risk include upfront fees, requests for bank or ID details, crypto or gift card payment, payment to a UPI ID (`name@ybl`, `name@okaxis` and other bank handles), chat-only interviews, pressure to act fast, a free email sender for a named employer, a sender domain that does not match the employer, unrealistic pay, selection without an interview, a vague role, shouty formatting, requests for secrecy, shortened links, a sender or link domain that imitates a well-known employer, and links that hide their destination or install an app. Three rules lower risk: an offer code that passes OfferTrust verification, a sender on the employer's own domain, and a described formal hiring process. The server checks the offer code with the same logic as the public verifier, and the response says whether the code was verified, not found, expired, revoked, from an unapproved issuer, or failed its integrity check. The score is clamped to 0 to 100. A score of 60 or more is high risk, 30 or more is medium, and lower is low.
 
 ### Independently verifiable receipts
 
@@ -115,13 +121,29 @@ The public verifier shows only the employer, issuer approval, offer status, and 
 
 `src/audit.js` chains every offer event: each hash is SHA-256 of the previous hash and the event, starting from a seed derived from the offer code. `appendEvent` in `src/domain.js` updates the stored chain head. Reading an offer recomputes the chain, so editing, removing, or reordering any event shows as an altered timeline. Offers saved before the chain existed report it as not recorded and start a chain on their next event.
 
+### Employer domain verification
+
+`src/domain-verify.js` derives a TXT value for each recruiter: `offertrust-verify=` followed by 32 hex characters of an HMAC over the recruiter's id and the registrable domain of their work email. It cannot be guessed, and it cannot be reused by another account. `POST /api/domain/check` looks up `_offertrust.<domain>` with a 4-second timeout and records `domainVerifiedAt` when one of the records matches; TXT values split into chunks are joined first. Free email domains are not eligible. A receipt names the domain only while the issuer is approved. When a scam check includes a verified offer code, a sender on that domain earns a reassuring signal and a sender on any other company domain is a code mismatch. The admin's issuer review shows each recruiter's domain status. The demo employer is seeded as verified for `northline.example`.
+
+### Link and email header checks
+
+`src/links.js` extracts up to 12 web addresses from a message and checks each one as text. A domain imitates an employer when its main label is the brand on the wrong domain, matches it after swapping look-alike characters (`rn` for `m`, `1` or `l` for `i`, `0` for `o`), is one or two edits away from it with the same first letter, joins it with other words (`tcs-careers`), or puts the brand in a subdomain of an unrelated or free host (`tcs.jobs-portal.netlify.app`). Official domains for 28 employers and job sites never count. The same check feeds the scam check, so a lookalike sender or link raises its score.
+
+`src/headers.js` unfolds the header block and reads `Authentication-Results` (or `Received-SPF` and `DKIM-Signature` when that is missing). It does no DNS lookups: it trusts the receiving provider's verdicts and checks alignment itself, comparing the DKIM signing domain, Reply-To and Return-Path with the From domain by registrable domain. SPF, DKIM and DMARC passes lower the score only when the sender is not a free mailbox, because a pass on `gmail.com` proves only that Gmail sent it.
+
+### Offer letter fingerprint
+
+Drafts accept an optional `letterHash`, the SHA-256 of the letter file computed in the recruiter's browser. When present it is added to the fields covered by the offer's HMAC fingerprint, so changing it after issue fails the integrity check. Offers without a letter keep their original signature. The public receipt says only whether a letter is registered. `POST /api/verify/:code/letter` takes the hash of the candidate's file and answers `match: true` or `false` with a constant-time comparison; the registered hash itself is never returned. The sample receipt has a fictional letter at `/samples/northline-offer-letter.txt` to try it with.
+
 ### Community scam reports
 
 `src/reports.js` stores reports per workspace. A company domain is stored as-is. A free email address (Gmail, Outlook and similar) is stored only as a SHA-256 hash with a masked display, so the system can match the same sender later without keeping the address. Notes have email addresses and phone numbers removed. Each workspace keeps at most 500 reports and drops dismissed ones first. When two open reports match a sender, or the admin confirms one, the scam check adds a high-risk "Sender reported by other candidates" signal. Free email domains as a whole are never flagged. Demo workspaces have their own reports, seeded with examples, so demo activity never affects the live workspace.
 
+`src/trends.js` turns the same reports into the public trends page. It leaves out dismissed reports, counts the rest by week (weeks start on Monday), reason and channel, and names a domain only after a reviewer confirms a report about it. Personal email senders are counted but never named, not even in masked form.
+
 ### Ask OfferTrust
 
-`src/assistant.js` defines four tools (`verify_offer`, `scam_check`, `pay_check`, `my_offers`) and a manual tool-use loop capped at four rounds. `src/routes/assistant.js` binds each tool to the caller's session, so a candidate's assistant sees only that candidate's offer and an anonymous visitor sees no private data. Pasted messages and tool results are marked as untrusted data in the system prompt. If the model is unavailable, refuses, or fails, `routeIntent` picks tools from the message itself: offer codes trigger verification, fee or ID requests trigger the scam check, pay questions with a title and amount (including LPA and monthly figures) trigger the pay check, and questions about "my offers" trigger the summary. Each answer lists the checks that ran and links to the matching page.
+`src/assistant.js` defines six tools (`verify_offer`, `scam_check`, `pay_check`, `check_links`, `check_email_headers`, `my_offers`) and a manual tool-use loop capped at four rounds. `src/routes/assistant.js` binds each tool to the caller's session, so a candidate's assistant sees only that candidate's offer and an anonymous visitor sees no private data. Pasted messages and tool results are marked as untrusted data in the system prompt. If the model is unavailable, refuses, or fails, `routeIntent` picks tools from the message itself: offer codes trigger verification, fee or ID requests trigger the scam check, pasted header blocks trigger the email header check, links with a question about them trigger the link check, pay questions with a title and amount (including LPA and monthly figures) trigger the pay check, and questions about "my offers" trigger the summary. Each answer lists the checks that ran and links to the matching page.
 
 The scam check also guards against code reuse: a verified code that belongs to a different employer, or to a demo record, adds a high-risk signal instead of lowering the score, and a verified code lowers the score only slightly while the message still asks for fees or ID details.
 
@@ -141,6 +163,8 @@ The scam check also guards against code reuse: a verified code that belongs to a
 - `/app` the application (offers, new offer, candidate view, issuer review, sign in, register).
 - `/verify` public offer verifier. Accepts a receipt link or an offer code.
 - `/check` scam check for any offer message.
+- `/inspect` link and email header check.
+- `/trends` public scam trends from community reports.
 - `/insights` hiring insights for recruiters. The offers dashboard also shows the top nudges.
 - `/compare` compare 2 to 4 offers by your own priorities.
 - `/benchmark` pay check against illustrative ranges.
@@ -160,6 +184,8 @@ JSON, under `/api`. The full, machine-readable description is the OpenAPI 3.1 do
 | POST | `/api/login` | anyone | Sign in as recruiter or admin |
 | POST | `/api/logout` | anyone | Sign out |
 | GET | `/api/recruiters` | admin | List issuer accounts |
+| GET | `/api/domain` | recruiter | The TXT record that proves control of the work email domain |
+| POST | `/api/domain/check` | recruiter | Look up the TXT record and mark the domain verified when it matches (24 requests per 15 minutes) |
 | POST | `/api/recruiters/:id/review` | admin | Approve or reject an issuer |
 | GET | `/api/offers` | recruiter, candidate | List visible offers |
 | POST | `/api/offers` | approved recruiter | Create a draft |
@@ -170,6 +196,9 @@ JSON, under `/api`. The full, machine-readable description is the OpenAPI 3.1 do
 | POST | `/api/invite` | candidate | Exchange a private invitation for a session |
 | POST | `/api/offers/:code/invite/rotate` | owning, approved recruiter | Replace a private invitation and invalidate sessions opened with a previous link |
 | GET | `/api/verify/:code` | anyone | Public receipt for an offer code |
+| POST | `/api/verify/:code/letter` | anyone | Compare the SHA-256 of an offer letter file with the one the issuer registered |
+| POST | `/api/inspect/links` | anyone | Flag lookalike domains, hidden destinations and downloads in a message's links (60 requests per 5 minutes) |
+| POST | `/api/inspect/headers` | anyone | Check SPF, DKIM, DMARC, Reply-To and lookalike senders in raw email headers (60 requests per 5 minutes) |
 | POST | `/api/assess` | anyone | Score pasted offer text for scam signs, with an optional offer code to verify (60 requests per 5 minutes) |
 | GET | `/api/insights` | recruiter | Offer totals, rates, expiring offers and nudges |
 | POST | `/api/advise` | anyone | Claude explanation and draft reply for a pasted offer (10 requests per 5 minutes, 503 when no API key) |
@@ -180,6 +209,7 @@ JSON, under `/api`. The full, machine-readable description is the OpenAPI 3.1 do
 | GET | `/api/verify/:code/qr.svg` | anyone | QR code that opens the receipt |
 | GET | `/api/offers/:code/audit` | recruiter, candidate | Full hash chain of the offer timeline |
 | GET | `/api/activity` | recruiter | Recent events across the recruiter's offers |
+| GET | `/api/reports/trends` | anyone | Report counts for the last 12 weeks by week, reason and channel, plus reviewer-confirmed domains |
 | GET | `/api/reports/options` | anyone | Channels and reasons for scam reports |
 | POST | `/api/reports` | anyone | Report a scam sender, website or offer code (10 requests per 15 minutes) |
 | GET | `/api/reports` | admin | Scam report queue |
@@ -224,10 +254,10 @@ Taken from the Render mirror at 1440 × 900 in headless Chromium.
 - Semantic landmarks and headings, with labeled form fields and clear error messages.
 - Full keyboard navigation with visible focus styles.
 - Layouts adapt to small screens. Issued terms can be printed, with the receipt QR code.
-- Results from the scam check, pay check, comparison and negotiation coach are announced through `aria-live` regions, and focus moves to the result heading.
+- Results from the scam check, link and header checks, letter check, pay check, comparison and negotiation coach are announced through `aria-live` regions, and focus moves to the result heading.
 - The workspace follows the system dark setting, honours reduced-motion preferences, and adds borders to status chips in forced-colors mode.
-- Charts and bands carry text alternatives, and every status has a text label as well as a color.
-- Audited with axe-core 4.14 (WCAG 2.0 and 2.1 A and AA rules plus best practices) on 13 pages, in both light and dark themes, with no violations.
+- Charts and bands carry text alternatives (the weekly scam trends chart also has a hidden data table), and every status has a text label as well as a color.
+- Audited with axe-core 4.14 (WCAG 2.0 and 2.1 A and AA rules plus best practices) on 17 pages, in both light and dark themes, with no violations. Auditing the link and email check page caught a definition-list structure error and a dark-theme button contrast of 3.99:1, both fixed.
 
 ## Tech stack
 
@@ -268,7 +298,7 @@ Environment variables:
 ### Checks
 
 ```bash
-npm test         # 107 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
+npm test         # 131 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
 npm run check    # syntax check of every server, route and client script
 npm run coverage # same suite with coverage: about 97% of lines and 98% of functions in src/
 npm audit --omit=dev --audit-level=moderate
@@ -291,13 +321,17 @@ The Vercel deployment serves the app through the default export in `index.js` an
 | `index.js` | Entry point. Picks the store, reads environment variables, starts the server |
 | `src/server-app.js` | Express app: security headers, rate limits, sessions, API routes, pages, health check |
 | `src/routes/verification.js` | Public verification routes: receipts, batch checks, badges, QR codes, reminders |
-| `src/routes/tools.js` | Candidate tool routes: scam check, advisor, reports, pay check, negotiation coach, comparison |
+| `src/routes/tools.js` | Candidate tool routes: scam check, advisor, reports, link and header checks, pay check, negotiation coach, comparison |
 | `src/domain.js` | Roles, offer states, fingerprints, public receipts and demo data |
 | `src/assess.js` | Scam check rules, scoring, verdict and advice |
+| `src/domain-verify.js` | Employer domain TXT challenge and DNS check |
+| `src/links.js` | Link extraction, lookalike employer domains and link tricks |
+| `src/headers.js` | Email header parsing, SPF, DKIM and DMARC alignment, sender checks |
 | `src/insights.js` | Hiring insights and nudges |
 | `src/audit.js` | SHA-256 hash chain for offer timelines |
 | `src/badge.js` | Verification badge and QR code SVGs |
 | `src/reports.js` | Community scam reports, privacy handling and reputation |
+| `src/trends.js` | Aggregate scam trends from community reports |
 | `src/benchmark.js` | Pay check role families, markets and bands |
 | `src/compare.js` | Offer comparison by candidate priorities |
 | `src/negotiate.js` | Negotiation coach validation, template and Claude drafts |
@@ -309,7 +343,7 @@ The Vercel deployment serves the app through the default export in `index.js` an
 | `src/store.js` | Store backends: local JSON files or memory, Firestore, Vercel Blob |
 | `public/` | Landing page, workspace page, styles and fonts |
 | `public/app.js` | Workspace shell, client routing and event handlers |
-| `public/js/` | Client modules: `core.js` (state, templating, API client), `offers.js`, `tools.js`, `verification.js`, `developers.js`, `assistant.js` |
+| `public/js/` | Client modules: `core.js` (state, templating, API client), `offers.js`, `tools.js`, `verification.js`, `developers.js`, `assistant.js`, `inspect.js`, `trends.js` |
 | `test/` | `node:test` suites for the API, each engine, and every route |
 | `render.yaml` | Render Blueprint |
 | `Dockerfile` | Container for Cloud Run |
@@ -324,17 +358,20 @@ The Vercel deployment serves the app through the default export in `index.js` an
 
 - Employer claims are reviewed by a person (the admin) before a recruiter can issue offers.
 - Recruiters send the private invitation to the candidate through their own channel.
-- Candidates use the scam check, pay check, comparison and negotiation coach without an account.
+- Candidates use the scam check, link and header checks, pay check, comparison and negotiation coach without an account.
+- The email header check trusts the SPF, DKIM and DMARC results that the candidate's own email provider wrote into the headers.
 - The demo uses fictional people and companies in an isolated workspace with up to 100 offers.
 - Changing the signing key invalidates existing receipts and invitations.
 
 ## Known limits
 
 - There is no email delivery. Recruiters must send each private invitation link themselves.
-- Issuer approval depends on one admin account reading the evidence by hand. There is no automated check of employer domains.
+- Issuer approval still depends on one admin account reading the evidence by hand. DNS verification proves a recruiter controls their email domain, not that the domain belongs to the employer they named.
 - Rotating `APP_SECRET` breaks every existing receipt, invitation and session.
 - The local JSON store keeps one file per workspace and queues writes in memory, so it suits a single server instance, not a cluster.
 - The scam check is keyword and pattern rules on English text. It can miss new scam wording and can flag honest offers.
+- The link check knows 28 employer and job site brands. A lookalike of a company outside that list is caught only through the employer name the candidate enters. It also cannot see where a short link leads.
+- The email header check cannot tell whether a correctly signed domain belongs to the employer; it says so in its verdict.
 - The offer advisor needs an `ANTHROPIC_API_KEY` on the server. Without one, the button is hidden and `/api/advise` returns 503. Its text is generated and can be wrong, so candidates should read it before sending.
 - Offer comparison does not convert currencies. Pay is compared within each currency.
 - Pay check ranges are illustrative reference figures built into the app, not live market data.
