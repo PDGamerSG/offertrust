@@ -1,4 +1,4 @@
-import { Markup, empty, html, icon, money2, ordinal, pageHeading, state } from './core.js';
+import { Markup, empty, html, icon, money2, ordinal, pageHeading, postmark, state } from './core.js';
 
 export const scamExample = {
   text: 'Congratulations!! You have been SELECTED for the Work From Home Data Entry role at Northwind Labs. No interview needed. Earn Rs 45,000 per week. To confirm your seat pay a refundable registration fee of Rs 2,500 via UPI and share your Aadhaar and bank account details. HR will contact you on WhatsApp only. Reply within 24 hours, limited slots! Keep this confidential. Apply: bit.ly/nw-jobs',
@@ -22,6 +22,7 @@ export function assessmentView(result) {
     <div class="assessment-head">
       <div class="risk-score"><strong>${result.score}</strong><span>/100</span></div>
       <div><span class="risk-chip ${result.level}">${tone}</span><h2 id="assessment-title">${result.verdict}</h2></div>
+      ${postmark({ high: 'HIGH RISK', medium: 'CAUTION', low: 'LOW RISK' }[result.level] ?? 'CHECKED', new Date(), { high: 'bad', medium: 'warn', low: 'good' }[result.level] ?? 'ok')}
     </div>
     ${result.verification && html`<p class="verification-note ${result.verification.result === 'verified' ? 'ok' : 'warn'}">${result.verification.result === 'verified'
       ? html`Offer code ${result.verification.code} passed OfferTrust verification.`

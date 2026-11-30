@@ -18,7 +18,7 @@ function shell(path, content) {
   return html`
     <div class="layout">
       <aside class="sidebar">
-        <a class="brand" href="/"><img src="/favicon.svg" width="38" height="38" alt=""><span>OfferTrust</span></a>
+        <a class="brand" href="/"><img src="/favicon.svg?v=ink" width="38" height="38" alt=""><span>OfferTrust</span></a>
         <nav class="nav" aria-label="Main navigation">
           <div class="nav-group">
             <p>Workspace</p>
@@ -55,7 +55,7 @@ function shell(path, content) {
       </aside>
       <div class="workspace">
         <header class="topbar">
-          <a class="mobile-brand" href="/" aria-label="OfferTrust home"><img src="/favicon.svg" width="34" height="34" alt=""></a>
+          <a class="mobile-brand" href="/" aria-label="OfferTrust home"><img src="/favicon.svg?v=ink" width="34" height="34" alt=""></a>
           <div class="breadcrumb"><span>Workspace</span> ${icon('chevron', 13)} <strong>${label}</strong></div>
           <div class="top-actions">
             ${playground ? html`<label class="role-select"><span class="sr-only">Switch demo role</span>${icon('lab', 16)}

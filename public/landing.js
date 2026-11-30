@@ -145,7 +145,7 @@ if (scamForm) {
     }
 
     resultPanel.replaceChildren(...nodes);
-    requestAnimationFrame(() => { fill.style.width = score + '%'; });
+    requestAnimationFrame(() => { fill.style.transform = 'scaleX(' + score / 100 + ')'; });
   }
 
   scamForm.addEventListener('submit', async (event) => {
