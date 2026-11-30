@@ -8,7 +8,7 @@ Live link: [offertrust.pallabdas.me](https://offertrust.pallabdas.me/)
 
 <p align="center">
   <img src="docs/images/hero.png" width="760"
-       alt="OfferTrust landing page with the headline 'Every job offer, with a receipt.' above three cards: a recruiter's issued offer, a candidate's private invitation, and a verified public receipt">
+       alt="OfferTrust landing page with the headline 'Every job offer, with a receipt.' beside a sample offer receipt: the offer code, employer and role, a hidden name and pay field, a three-line timeline, a perforated counterfoil and a violet VERIFIED postmark">
 </p>
 
 OfferTrust is a transparent recruitment offer portal. Approved recruiters issue signed offer records, candidates review the terms and respond through private invitations, and anyone can check an offer code on a public receipt without seeing the candidate's identity or salary. Job seekers get a toolkit around the offer: a scam check that learns from other candidates' reports, a link and email header check that catches lookalike employer domains, a way to prove an offer letter file is unaltered, a pay check against typical ranges, offer comparison, and a negotiation coach. Recruiters get hiring insights, an activity feed, QR codes and live verification badges, and every offer timeline is chained so edits cannot go unnoticed. Background-check teams can verify offers in bulk or through a documented API. It was built for **PromptWars**, for the challenge **OfferTrust – A Transparent and Verified Recruitment Offer Portal**, in the recruitment and HR trust vertical.
@@ -50,7 +50,7 @@ Job offers usually travel as email attachments and chat messages. A candidate ca
 | Negotiation coach | A candidate picks what to ask for and gets a ready-to-send counter-offer email with talking points. Claude writes it when a key is set; a built-in template writes it otherwise. |
 | Recruiter activity feed | The dashboard lists the latest events across all offers, next to ranked next steps. |
 | Developer API | Every route is described in an OpenAPI 3.1 document at `/api/openapi.json`, and `/developers` lists them with copyable examples. |
-| Dark theme | The workspace follows the system light or dark setting, and supports forced-colors mode. |
+| Design system | Offers are treated like registered post: each result gets a dated postmark, receipts have a perforated counterfoil, and codes are set in a highly legible monospace. Light and dark themes follow the system setting, and forced-colors mode is supported. See [DESIGN.md](DESIGN.md). |
 | Demo workspaces | A visitor can start an isolated, fictional workspace as recruiter, candidate or admin, with up to 100 offers. |
 
 ## How it works
@@ -228,7 +228,7 @@ Taken from the Render mirror at 1440 × 900 in headless Chromium.
 
 <p align="center">
   <img src="docs/images/verify.png" width="860"
-       alt="The Verify an offer page: an offer code field with a Verify offer button on the left and an empty verification result panel on the right">
+       alt="The Verify an offer page: the sample offer code on the left, and on the right a receipt that reads Verification passed with a VERIFIED postmark, the employer, and checks for issuer approval, offer integrity, employer domain and offer letter">
   <br><em>The public verifier. Anyone can check an offer code here before acting on an offer.</em>
 </p>
 
@@ -257,7 +257,8 @@ Taken from the Render mirror at 1440 × 900 in headless Chromium.
 - Results from the scam check, link and header checks, letter check, pay check, comparison and negotiation coach are announced through `aria-live` regions, and focus moves to the result heading.
 - The workspace follows the system dark setting, honours reduced-motion preferences, and adds borders to status chips in forced-colors mode.
 - Charts and bands carry text alternatives (the weekly scam trends chart also has a hidden data table), and every status has a text label as well as a color.
-- Audited with axe-core 4.14 (WCAG 2.0 and 2.1 A and AA rules plus best practices) on 17 pages, in both light and dark themes, with no violations. Auditing the link and email check page caught a definition-list structure error and a dark-theme button contrast of 3.99:1, both fixed.
+- Audited with axe-core 4.14 (WCAG 2.0, 2.1 and 2.2 A and AA rules plus best practices) on 18 pages, in both light and dark themes, with no violations. Earlier audits caught a definition-list structure error and two dark-theme button contrast failures, all fixed.
+- Text is set in Atkinson Hyperlegible, a typeface designed for low-vision readers. Offer codes use its monospace companion, so 0 and O, and 1, I and l, stay distinct.
 
 ## Tech stack
 
@@ -271,7 +272,7 @@ Taken from the Render mirror at 1440 × 900 in headless Chromium.
 | qrcode | QR codes for public receipts | MIT |
 | @google-cloud/firestore | Optional store for Cloud Run | Apache-2.0 |
 | @vercel/blob | Store when deployed on Vercel | Apache-2.0 |
-| Manrope | Interface font, bundled in `public/fonts/` | SIL Open Font License 1.1 |
+| Atkinson Hyperlegible Next and Mono | Interface and code fonts, bundled in `public/fonts/` | SIL Open Font License 1.1 |
 
 ## Quick start
 
@@ -380,6 +381,6 @@ The Vercel deployment serves the app through the default export in `index.js` an
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE). The Manrope font is included under the [SIL Open Font License](public/fonts/OFL.txt).
+Apache License 2.0. See [LICENSE](LICENSE). The Atkinson Hyperlegible fonts are included under the SIL Open Font License ([Next](public/fonts/OFL-atkinson-next.txt), [Mono](public/fonts/OFL-atkinson-mono.txt)).
 
 The server entry point and container setup were adapted from Google's Apache-licensed [Node.js Cloud Run starter](https://github.com/GoogleCloudPlatform/nodejs-docs-samples/tree/d31fbe042125fd50a0dbed5d4988ca6777988076/run/helloworld).

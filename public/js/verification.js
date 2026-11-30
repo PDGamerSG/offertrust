@@ -1,4 +1,4 @@
-import { api, badge, date, empty, html, icon, pageHeading, state } from './core.js';
+import { api, badge, date, empty, html, icon, pageHeading, postmark, state } from './core.js';
 
 export const receiptCopy = {
   verified: ['Verification passed', 'The issuer is approved and the signed offer terms match this record.'],
@@ -7,6 +7,16 @@ export const receiptCopy = {
   'issuer-unverified': ['Issuer approval unavailable', 'The employer does not have active issuer approval.'],
   'integrity-failed': ['Integrity check failed', 'The saved terms do not match the signature recorded when this offer was issued.'],
 };
+
+const resultStamps = {
+  verified: ['VERIFIED', 'ok'], expired: ['EXPIRED', 'warn'], revoked: ['REVOKED', 'bad'],
+  'issuer-unverified': ['UNAPPROVED', 'warn'], 'integrity-failed': ['ALTERED', 'bad'],
+};
+
+function resultStamp(result) {
+  const [label, tone] = resultStamps[result] ?? ['CHECKED', 'warn'];
+  return postmark(label, new Date(), tone);
+}
 
 export function checkRow(symbol, title, description, passed) {
   return html`<div class="receipt-check"><span class="stat-icon ${passed ? 'mint' : 'sand'}">${icon(symbol, 19)}</span><div><strong>${title}</strong><p>${description}</p></div></div>`;
@@ -35,7 +45,8 @@ export function verificationPage(code, receipt, error) {
       </section>
       <section class="panel receipt-panel" id="verification-result" aria-labelledby="result-title" tabindex="-1">
         ${receipt ? html`<div class="receipt-banner ${receipt.result === 'verified' ? 'valid' : 'attention'}">
-          <span>${icon(receipt.result === 'verified' ? 'circleCheck' : 'warning', 25)}</span><div><h2 id="result-title">${copy[0]}</h2><p>${copy[1]}</p></div>
+          <div><div><span class="receipt-code">${receipt.code}</span><h2 id="result-title">${copy[0]}</h2><p>${copy[1]}</p></div></div>
+          ${resultStamp(receipt.result)}
         </div>
         <div class="receipt-body">
           <div class="receipt-head"><div><h3>${receipt.company}</h3><p>${receipt.title}</p></div>${badge(receipt.status)}</div>
@@ -70,7 +81,7 @@ export function verificationPage(code, receipt, error) {
             ${receipt.status === 'issued' && html`<a class="button secondary compact" href="/api/verify/${encodeURIComponent(receipt.code)}/calendar.ics" download>${icon('calendar', 16)} Add reply deadline to calendar</a>`}
             <a class="button secondary compact" href="/check?code=${encodeURIComponent(receipt.code)}" data-link>${icon('radar', 16)} Scam-check a message about this offer</a>
           </div>
-        </div>` : html`<div class="verify-empty"><span class="empty-icon">${icon(error ? 'warning' : 'fingerprint', 29)}</span>
+        </div>` : html`<div class="verify-empty">${error ? postmark('NOT FOUND', new Date(), 'bad') : html`<span class="empty-icon">${icon('fingerprint', 26)}</span>`}
           <h2 id="result-title">${error ? 'Verification unavailable' : 'Verification result'}</h2>
           <p role="status">${error || 'Look up an offer code to see employer approval, offer status, and record integrity.'}</p>
         </div>`}

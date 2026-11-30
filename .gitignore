@@ -3,3 +3,5 @@ data/
 .vercel/
 .env*
 .DS_Store
+.claude/
+.impeccable/

@@ -16,7 +16,7 @@ function weekChart(weeks) {
   const top = 16;
   const chartWidth = weeks.length * (width + gap) - gap;
   return html`<figure class="trend-chart">
-    <svg viewBox="0 0 ${chartWidth} ${top + height + 22}" role="img" aria-labelledby="week-chart-title">
+    <svg viewBox="-14 0 ${chartWidth + 28} ${top + height + 22}" role="img" aria-labelledby="week-chart-title">
       <title id="week-chart-title">Reports per week, from ${date(weeks[0].weekOf)} to ${date(weeks.at(-1).weekOf)}</title>
       ${weeks.map((week, index) => {
         const barHeight = week.count === 0 ? 2 : Math.max(4, Math.round((week.count / peak) * height));

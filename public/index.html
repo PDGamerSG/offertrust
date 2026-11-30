@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="OfferTrust gives every job offer a signed, verifiable receipt. Recruiters issue, candidates decide privately, anyone can verify.">
-    <meta name="theme-color" content="#fafbfe">
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <meta name="theme-color" content="#eff0f3">
+    <link rel="icon" href="/favicon.svg?v=dev" type="image/svg+xml">
     <link rel="stylesheet" href="/landing.css?v=dev">
     <title>OfferTrust | Every job offer, with a receipt</title>
   </head>
@@ -15,8 +15,8 @@
     <header class="ot-nav">
       <div class="ot-nav-bar ot-container">
         <a class="ot-brand" href="/" aria-label="OfferTrust home">
-          <img src="/favicon.svg" width="30" height="30" alt="">
-          <span>offertrust<span class="ot-dot">.</span></span>
+          <img src="/favicon.svg?v=dev" width="30" height="30" alt="">
+          <span>OfferTrust</span>
         </a>
         <nav aria-label="Primary">
           <a href="#how">How it works</a>
@@ -31,68 +31,62 @@
 
     <main id="main">
       <section class="ot-hero" aria-labelledby="hero-title">
-        <div class="ot-hero-copy">
-          <a class="ot-announcement" href="#how">
-            <span aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 8 3.5v5.8c0 5.1-3 8.4-8 10.7-5-2.3-8-5.6-8-10.7V5.5L12 2Z"/><path d="m8.5 11.8 2.2 2.3 4.8-4.8"/></svg></span>
-            Signed offers for real hiring
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
-          </a>
-          <h1 id="hero-title">Every job offer,<br><span>with a receipt.</span></h1>
-          <p>Approved recruiters issue signed offers. Candidates decide in private.<br class="ot-break"> Anyone can check an offer code without seeing names or pay.</p>
-          <div class="ot-actions">
-            <a class="ot-button" href="/app">Open workspace <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
-            <a class="ot-button ot-button-secondary" href="/verify">Verify an offer <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
+        <div class="ot-hero-grid ot-container">
+          <div class="ot-hero-copy">
+            <h1 id="hero-title">Every job offer, <span>with a receipt.</span></h1>
+            <p class="ot-lede">Approved recruiters issue signed offers. Candidates decide in private. Anyone can check an offer code and see who issued it, whether it is still open, and whether the terms were changed, without seeing names or pay.</p>
+            <div class="ot-actions">
+              <a class="ot-button" href="/verify">Verify an offer <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
+              <a class="ot-button ot-button-secondary" href="/app">Open the demo workspace</a>
+            </div>
+            <ul class="ot-proofs" aria-label="What every offer carries">
+              <li><strong>Signed terms</strong> locked when the offer is issued</li>
+              <li><strong>A private decision</strong> through the candidate's own link</li>
+              <li><strong>A public receipt</strong> anyone can check by code</li>
+            </ul>
           </div>
-        </div>
 
-        <div class="ot-flow ot-container" role="img" aria-label="Illustration: a recruiter issues a signed offer, the candidate accepts it privately, and a public receipt confirms the employer is approved and the terms are unchanged.">
-          <article class="ot-card" data-reveal>
-            <header><span class="ot-kind">Recruiter</span><span class="ot-chip ot-chip-blue">Issued</span></header>
-            <p class="ot-card-title">Senior Product Designer</p>
-            <dl>
-              <div><dt>Employer</dt><dd>Northwind Labs</dd></div>
-              <div><dt>Start</dt><dd>12 Jan 2027</dd></div>
-              <div><dt>Terms</dt><dd>Locked on issue</dd></div>
-            </dl>
-          </article>
-          <div class="ot-link" aria-hidden="true"><span></span></div>
-          <article class="ot-card" data-reveal>
-            <header><span class="ot-kind">Candidate</span><span class="ot-chip ot-chip-green">Accepted</span></header>
-            <p class="ot-card-title">Private invitation</p>
-            <dl>
-              <div><dt>Access</dt><dd>Scoped link</dd></div>
-              <div><dt>Decision</dt><dd>Accept or decline</dd></div>
-              <div><dt>Session</dt><dd>HTTP-only</dd></div>
-            </dl>
-          </article>
-          <div class="ot-link" aria-hidden="true"><span></span></div>
-          <article class="ot-card ot-card-receipt" data-reveal>
-            <header><span class="ot-kind">Public receipt</span><span class="ot-chip ot-chip-green">Verified</span></header>
-            <p class="ot-card-title">OT-7Q2K-91XD</p>
-            <dl>
-              <div><dt>Issuer</dt><dd>Approved</dd></div>
-              <div><dt>Fingerprint</dt><dd class="ot-mono">a91f…c07e</dd></div>
-              <div><dt>Name and pay</dt><dd>Hidden</dd></div>
-            </dl>
-          </article>
-        </div>
-
-        <div class="ot-strip ot-container" data-reveal>
-          <p>One offer record,<br><strong>trusted by everyone in it.</strong></p>
-          <ul>
-            <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h2m4 0h2m-8 4h2m4 0h2m-6 10v-5h4v5"/></svg> Employers</li>
-            <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></svg> Candidates</li>
-            <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9Z"/><path d="M14 2v7h7M8 13h8m-8 4h6"/></svg> Offers</li>
-            <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg> Private invites</li>
-            <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0v2m-8 8c2-3 2-6 2-8m5 7c1-2.5 1-4.5 1-5m-3 7c1.4-3 1-6.4 1-10a4 4 0 1 0-8 0c0 2.4-.6 4.4-1.7 6.4M3 11a9 9 0 0 1 18 0v4"/></svg> Fingerprints</li>
-            <li><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg> Receipts</li>
-          </ul>
+          <figure class="ot-slip" data-reveal>
+            <div class="ot-slip-body">
+              <header class="ot-slip-head">
+                <span class="ot-slip-brand"><img src="/favicon.svg?v=dev" width="22" height="22" alt=""> OfferTrust receipt</span>
+              </header>
+              <p class="ot-slip-label">Offer code</p>
+              <p class="ot-slip-code">OT-7Q2K-91XD</p>
+              <dl class="ot-slip-grid">
+                <div><dt>Employer</dt><dd>Northwind Labs</dd></div>
+                <div><dt>Role</dt><dd>Senior Product Designer</dd></div>
+                <div><dt>Issuer</dt><dd>Approved</dd></div>
+                <div><dt>Status</dt><dd>Accepted</dd></div>
+                <div><dt>Terms fingerprint</dt><dd class="ot-mono">a91f 03be … c07e</dd></div>
+                <div><dt>Name and pay</dt><dd>Hidden</dd></div>
+              </dl>
+              <ol class="ot-track" aria-label="Offer timeline">
+                <li><time datetime="2026-12-02T10:14">02 Dec, 10:14</time><span>Offer issued by the recruiter</span></li>
+                <li><time datetime="2026-12-03T18:40">03 Dec, 18:40</time><span>Accepted in private by the candidate</span></li>
+                <li><time datetime="2026-12-03T18:41">03 Dec, 18:41</time><span>Receipt checked: terms unchanged</span></li>
+              </ol>
+              <svg class="ot-postmark" viewBox="0 0 120 120" role="img" aria-label="Stamp: verified, 3 December 2026">
+                <defs><path id="hero-stamp-top" d="M 14 60 A 46 46 0 0 1 106 60"/><path id="hero-stamp-bottom" d="M 7 60 A 53 53 0 0 0 113 60"/></defs>
+                <circle class="ring" cx="60" cy="60" r="56"/><circle class="ring thin" cx="60" cy="60" r="43"/>
+                <line class="bar" x1="19" y1="45" x2="101" y2="45"/><line class="bar" x1="19" y1="80" x2="101" y2="80"/>
+                <text class="arc"><textPath href="#hero-stamp-top" startOffset="50%">OFFERTRUST</textPath></text>
+                <text class="arc"><textPath href="#hero-stamp-bottom" startOffset="50%">RECEIPT CHECK</textPath></text>
+                <text class="label" x="60" y="64">VERIFIED</text><text class="date" x="60" y="75">03 DEC 2026</text>
+              </svg>
+            </div>
+            <div class="ot-slip-foil" aria-hidden="true">
+              <span>Counterfoil <em class="ot-slip-sample">Sample</em></span>
+              <strong>OT-7Q2K-91XD</strong>
+              <span>Keep this code. Check it any time.</span>
+            </div>
+            <figcaption>A sample receipt with a fictional employer and dates.</figcaption>
+          </figure>
         </div>
       </section>
 
       <section class="ot-section ot-container" id="how" aria-labelledby="how-title">
         <div class="ot-heading" data-reveal>
-          <p class="ot-eyebrow">How it works</p>
           <h2 id="how-title">Three roles. One record<br><span>nobody can quietly change.</span></h2>
         </div>
         <ol class="ot-steps">
@@ -116,14 +110,13 @@
 
       <section class="ot-section ot-container" id="tools" aria-labelledby="tools-title">
         <div class="ot-heading" data-reveal>
-          <p class="ot-eyebrow">Tools</p>
           <h2 id="tools-title">One record, three sides,<br><span>every check in one place.</span></h2>
         </div>
         <div class="ot-tools">
           <article class="ot-tool" data-reveal>
             <span class="ot-tool-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h2m4 0h2m-8 4h2m4 0h2m-6 10v-5h4v5"/></svg></span>
-            <p class="ot-tool-kicker">For recruiters</p>
-            <h3>Issue offers people can trust</h3>
+            <h3>For recruiters</h3>
+            <p class="ot-tool-lede">Issue offers people can trust.</p>
             <ul>
               <li><a href="/offers">Signed offers with locked terms and a tamper-evident timeline</a></li>
               <li><a href="/insights">Hiring insights, ranked next steps, and recent activity</a></li>
@@ -133,8 +126,8 @@
           </article>
           <article class="ot-tool" data-reveal>
             <span class="ot-tool-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></svg></span>
-            <p class="ot-tool-kicker">For candidates</p>
-            <h3>Decide with facts, not pressure</h3>
+            <h3>For candidates</h3>
+            <p class="ot-tool-lede">Decide with facts, not pressure.</p>
             <ul>
               <li><a href="/assistant">Ask OfferTrust: one question, the right checks</a></li>
               <li><a href="/check">Scam check with reports from other candidates</a></li>
@@ -146,8 +139,8 @@
           </article>
           <article class="ot-tool" data-reveal>
             <span class="ot-tool-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-5 4 5 4m8-8 5 4-5 4M14 4l-4 16"/></svg></span>
-            <p class="ot-tool-kicker">For background checks</p>
-            <h3>Verify at scale</h3>
+            <h3>For background checks</h3>
+            <p class="ot-tool-lede">Verify offers at scale.</p>
             <ul>
               <li><a href="/verify">Batch verification of up to 25 offer codes</a></li>
               <li><a href="/developers">Open API with an OpenAPI 3.1 document</a></li>
@@ -160,7 +153,6 @@
 
       <section class="ot-verify ot-container" id="verify" aria-labelledby="verify-title">
         <div data-reveal>
-          <p class="ot-eyebrow">Public verifier</p>
           <h2 id="verify-title">Got an offer?<br><span>Check it in seconds.</span></h2>
           <p class="ot-lede">Enter the offer code from the letter or link you received. The receipt shows whether the employer is approved and whether the terms are still the ones that were signed.</p>
         </div>
@@ -176,7 +168,6 @@
 
       <section class="ot-section ot-container ot-scam" id="scam-check" aria-labelledby="scam-title">
         <div class="ot-heading" data-reveal>
-          <p class="ot-eyebrow">Scam check</p>
           <h2 id="scam-title">Not sure about an offer?<br><span>Paste it. Get a risk read.</span></h2>
           <p class="ot-lede">A rule-based check for upfront fees, chat-only interviews, pressure tactics, mismatched sender domains, and more. Nothing you paste is stored.</p>
         </div>
@@ -217,7 +208,6 @@
 
       <section class="ot-section ot-container" id="questions" aria-labelledby="questions-title">
         <div class="ot-heading" data-reveal>
-          <p class="ot-eyebrow">Questions</p>
           <h2 id="questions-title">Built for the moment<br><span>someone asks “is this real?”</span></h2>
         </div>
         <div class="ot-faq">
@@ -255,7 +245,6 @@
             <a class="ot-button ot-button-white" href="/app">Open workspace</a>
             <a class="ot-button ot-button-ghost" href="/verify">Verify an offer</a>
           </div>
-          <div class="ot-wordmark" aria-hidden="true"></div>
         </div>
       </section>
     </main>

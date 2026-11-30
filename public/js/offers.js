@@ -1,19 +1,29 @@
-import { api, badge, date, empty, events, html, icon, initials, money, pageHeading, percent, relativeTime, state, statuses } from './core.js';
+import { api, badge, date, empty, events, html, icon, initials, money, pageHeading, percent, postmark, relativeTime, state, statuses } from './core.js';
 import { badgeSnippet } from './verification.js';
+
+function replyWindow(offer) {
+  const time = html`<time datetime="${offer.expiresOn}">${date(offer.expiresOn)}</time>`;
+  if (offer.status !== 'issued') return time;
+  const days = daysUntil(offer.expiresOn);
+  const left = days < 0 ? 'Deadline passed' : days === 0 ? 'Due today' : days + (days === 1 ? ' day left' : ' days left');
+  return html`<span class="reply-window ${days <= 3 && 'soon'}">${time}
+    <progress max="30" value="${Math.max(0, Math.min(30, days))}" aria-label="${left}">${left}</progress><small>${left}</small></span>`;
+}
 
 export function offerTable(offers) {
   if (!offers.length) return empty('No matching offers', 'New offers and matching search results appear here.');
   return html`<table class="offers-table">
     <caption class="sr-only">Recruitment offers</caption>
-    <thead><tr><th scope="col">Candidate</th><th scope="col">Position</th><th scope="col">Status</th><th scope="col">Reply deadline</th><th scope="col"><span class="sr-only">Details</span></th></tr></thead>
+    <thead><tr><th scope="col" class="col-code">Offer code</th><th scope="col">Candidate</th><th scope="col" class="col-role">Position</th><th scope="col">Status</th><th scope="col" class="col-deadline">Reply by</th><th scope="col"><span class="sr-only">Details</span></th></tr></thead>
     <tbody>${offers.map((offer) => html`<tr>
+      <td class="col-code"><span class="offer-code">${offer.code}</span></td>
       <td><a class="candidate-cell" href="/offers/${offer.code}" data-link>
-        <span class="candidate-avatar ${['avatar-mint', 'avatar-lilac', 'avatar-sand', 'avatar-blue'][offer.candidateName.charCodeAt(0) % 4]}" aria-hidden="true">${initials(offer.candidateName)}</span>
+        <span class="candidate-avatar" aria-hidden="true">${initials(offer.candidateName)}</span>
         <span><strong>${offer.candidateName}</strong><small>${offer.candidateEmail}</small></span>
       </a></td>
-      <td><span class="cell-main">${offer.title}</span><small>${offer.employmentType} · ${offer.workMode}</small></td>
+      <td class="col-role"><span class="cell-main">${offer.title}</span><small>${offer.employmentType} · ${offer.workMode}</small></td>
       <td>${badge(offer.status)}</td>
-      <td><time datetime="${offer.expiresOn}">${date(offer.expiresOn)}</time></td>
+      <td class="col-deadline">${replyWindow(offer)}</td>
       <td><a class="row-arrow" href="/offers/${offer.code}" data-link aria-label="Open offer for ${offer.candidateName}">${icon('chevron', 17)}</a></td>
     </tr>`)}</tbody>
   </table>`;
@@ -112,25 +122,8 @@ export function dashboard(offers, insights, activity, domain = null) {
     ${pageHeading('Recruitment offers', 'Manage offers and track every candidate decision.', create)}
     ${actor.issuerStatus !== 'verified' && html`<div class="notice" role="status">${icon('building')} <div><strong>${actor.issuerStatus === 'rejected' ? 'Employer verification declined' : 'Employer verification pending'}</strong><p>You can issue offers once your employer is approved.</p></div><button class="button compact secondary" type="button" data-action="refresh">Refresh</button></div>`}
     ${domainPanel(domain)}
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-content">
-        <span class="hero-icon">${icon('shield', 22)}</span>
-        <h2 id="hero-title">Verify an offer</h2>
-        <p>Check who issued an offer and whether the record is still valid using its verification code.</p>
-        <a class="button hero-button" href="/verify" data-link>Open verifier ${icon('arrow', 18)}</a>
-      </div>
-      <div class="hero-graphic" aria-hidden="true">
-        <div class="orbit orbit-outer"></div><div class="orbit orbit-inner"></div><div class="orbit-dot"></div>
-        <div class="hero-record">
-          <div class="hero-record-top"><span>${icon('file', 17)}</span><b>Offer record</b></div>
-          <div class="record-line"></div><div class="record-line short"></div>
-          <div class="hero-verification">${icon('shield', 16)} Issuer verified</div>
-        </div>
-        <span class="graphic-seal">${icon('shield', 28)}</span>
-      </div>
-    </section>
     <section class="stats" aria-label="Offer counts">
-      ${statusesToCount.map(([symbol, label, value, tint]) => html`<div class="stat"><span class="stat-icon ${tint}">${icon(symbol, 20)}</span><div><span>${label}</span><strong>${value}</strong></div></div>`)}
+      ${statusesToCount.map(([, label, value]) => html`<div class="stat"><div><span>${label}</span><strong>${value}</strong></div></div>`)}
     </section>
     <div class="dashboard-pair">
     ${insights?.nudges?.length > 0 && html`<section class="panel nudge-panel" aria-labelledby="nudge-title"><div class="panel-head"><div><h2 id="nudge-title">Next best actions</h2><p>From your live offers. <a class="text-link" href="/insights" data-link>See all insights</a></p></div></div>${nudgeList(insights.nudges.slice(0, 3))}</section>`}
@@ -243,6 +236,15 @@ export function readinessPanel(offer, receipt, audit) {
       <div><strong>${title}</strong><p>${text}</p></div></li>`)}</ul></section>`;
 }
 
+const offerStamps = { issued: ['ISSUED', 'ok'], accepted: ['ACCEPTED', 'good'], declined: ['DECLINED', 'warn'], revoked: ['REVOKED', 'bad'], expired: ['EXPIRED', 'warn'] };
+
+function stampFor(offer) {
+  const stamp = offerStamps[offer.status];
+  if (!stamp) return null;
+  const last = [...(offer.events ?? [])].reverse().find((event) => event.type !== 'created' && event.type !== 'updated');
+  return postmark(stamp[0], offer.status === 'expired' ? offer.expiresOn : last?.at ?? offer.issuedAt ?? new Date(), stamp[1], { lands: false });
+}
+
 export function offerDetail(offer, invite, audit, receipt = null) {
   const candidate = state.actor.role === 'candidate';
   const isDraft = offer.status === 'draft';
@@ -262,7 +264,8 @@ export function offerDetail(offer, invite, audit, receipt = null) {
     ${pageHeading(offer.title, offer.company, commands)}
     <div class="detail-grid">
       <section class="panel terms-panel" aria-labelledby="terms-title">
-        <div class="terms-head"><div><span class="eyeline">Recruitment offer</span><h2 id="terms-title">Offer details</h2></div>${badge(offer.status)}</div>
+        <div class="terms-head"><div><span class="eyeline">${offer.code}</span><h2 id="terms-title">Offer details</h2><p class="terms-status">${badge(offer.status)}</p></div>
+          ${stampFor(offer)}</div>
         <div class="candidate-summary"><span class="candidate-avatar avatar-mint">${initials(offer.candidateName)}</span><div><strong>${offer.candidateName}</strong><small>${offer.candidateEmail}</small></div></div>
         <dl class="terms-grid">
           <div><dt>Annual salary</dt><dd>${money(offer)} <span>${offer.currency}</span></dd></div>

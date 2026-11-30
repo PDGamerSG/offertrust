@@ -26,7 +26,7 @@ const permittedWorkspaces = /^(PUBLIC|[A-F0-9]{12})$/;
 const sessionMs = 12 * 60 * 60 * 1000;
 const views = ['/app', '/offers', '/offers/new', '/candidate', '/review', '/verify', '/login', '/register', '/offer', '/check', '/insights', '/compare', '/benchmark', '/negotiate', '/developers', '/assistant', '/inspect', '/trends'];
 
-const assets = ['app.js', 'styles.css', 'features.css', 'landing.js', 'landing.css',
+const assets = ['app.js', 'styles.css', 'features.css', 'landing.js', 'landing.css', 'favicon.svg',
   ...readdirSync(new URL('../public/js/', import.meta.url)).filter((file) => file.endsWith('.js')).sort().map((file) => 'js/' + file)];
 
 function versionedPages() {

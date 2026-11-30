@@ -84,6 +84,22 @@ export function icon(name, size = 20) {
   return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${new Markup(icons[name])}</svg>`;
 }
 
+let stampCount = 0;
+
+// A round date stamp in the style of a post office postmark. Each one needs its own path ids for the curved text.
+export function postmark(label, when = new Date(), tone = 'ok', { lands = true, small = false } = {}) {
+  const id = 'postmark-' + (++stampCount);
+  const day = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(when)).toUpperCase();
+  return html`<svg class="postmark ${tone} ${lands && 'lands'} ${small && 'small'}" viewBox="0 0 120 120" role="img" aria-label="Stamp: ${label}, ${day}">
+    <defs><path id="${id}-top" d="M 14 60 A 46 46 0 0 1 106 60"/><path id="${id}-bottom" d="M 7 60 A 53 53 0 0 0 113 60"/></defs>
+    <circle class="ring" cx="60" cy="60" r="56"/><circle class="ring thin" cx="60" cy="60" r="43"/>
+    <line class="bar" x1="19" y1="45" x2="101" y2="45"/><line class="bar" x1="19" y1="80" x2="101" y2="80"/>
+    <text class="arc"><textPath href="#${id}-top" startOffset="50%">OFFERTRUST</textPath></text>
+    <text class="arc"><textPath href="#${id}-bottom" startOffset="50%">RECEIPT CHECK</textPath></text>
+    <text class="label" x="60" y="64" ${label.length > 8 && html`textLength="76" lengthAdjust="spacingAndGlyphs"`}>${label}</text><text class="date" x="60" y="75">${day}</text>
+  </svg>`;
+}
+
 export async function api(path, method = 'GET', body) {
   const response = await fetch('/api' + path, {
     method, ...(body !== undefined && {
