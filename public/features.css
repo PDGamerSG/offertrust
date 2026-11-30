@@ -256,3 +256,15 @@ form[data-form=negotiate] textarea[name=notes] { min-height: 84px; }
 .dns-record code { padding: 4px 8px; border-radius: 6px; background: var(--subtle); border: 1px solid var(--line); font-size: 12.5px; overflow-wrap: anywhere; }
 .domain-line { display: flex; align-items: center; gap: 6px; margin: 10px 0; font-size: 13px; color: var(--muted); }
 .domain-line.ok { color: var(--ok); }
+
+/* Candidate pre-acceptance checklist */
+.readiness-panel { padding: 20px 22px; }
+.readiness-panel h2 { margin: 0 0 12px; font-size: 1.05rem; }
+.readiness { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.readiness li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; }
+.readiness li > div > strong { display: block; font-size: 13.5px; color: var(--ink); }
+.readiness p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.readiness-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--neutral-bg); color: var(--neutral); }
+.readiness li.ok .readiness-icon { background: var(--ok-bg); color: var(--ok); }
+.readiness li.warn .readiness-icon { background: var(--warn-bg); color: var(--warn); }
+@media print { .readiness-panel { display: none; } }

@@ -10,8 +10,9 @@ import { assistantPage, clearConversation, conversationView, loadConversation, s
 function shell(path, content) {
   const actor = state.actor;
   const playground = actor?.playground;
-  const offers = path === '/app' || path.startsWith('/offers');
-  const candidate = path === '/candidate' || path === '/offer';
+  const candidateView = actor?.role === 'candidate' && path.startsWith('/offers/');
+  const offers = (path === '/app' || path.startsWith('/offers')) && !candidateView;
+  const candidate = path === '/candidate' || path === '/offer' || candidateView;
   const review = path === '/review';
   const label = path === '/trends' ? 'Scam trends' : path === '/inspect' ? 'Link and email check' : path === '/assistant' ? 'Ask OfferTrust' : path === '/developers' ? 'Developer API' : path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
@@ -164,10 +165,10 @@ async function route({ focus = true } = {}) {
         const accepted = await api('/invite', 'POST', invite);
         state.actor = accepted.actor;
         updatePath('/offer', true);
-        content = offerDetail(accepted.offer, undefined, accepted.audit);
+        content = offerDetail(accepted.offer, undefined, accepted.audit, await publicReceipt(accepted.offer.code));
       } else if (path === '/offer' && state.actor?.offerCode) {
         const { offer, audit } = await api('/offers/' + state.actor.offerCode);
-        content = offerDetail(offer, undefined, audit);
+        content = offerDetail(offer, undefined, audit, await publicReceipt(offer.code));
       } else {
         const offers = state.actor?.role === 'candidate' ? (await api('/offers')).offers : [];
         content = candidateInbox(offers);
@@ -219,7 +220,7 @@ async function route({ focus = true } = {}) {
         const { offer, invite, audit } = await api('/offers/' + encodeURIComponent(code));
         if (suffix === 'edit') {
           content = state.actor.issuerStatus === 'verified' && offer.status === 'draft' ? offerForm(offer) : accessPage('Draft editing');
-        } else content = offerDetail(offer, invite, audit);
+        } else content = offerDetail(offer, invite, audit, state.actor.role === 'candidate' ? await publicReceipt(offer.code) : null);
       }
     } else content = messagePage('Page unavailable', 'Open a page from the navigation menu.');
   } catch (error) {
@@ -234,6 +235,10 @@ async function route({ focus = true } = {}) {
     const target = path === '/verify' && location.search ? document.querySelector('#verification-result') : document.querySelector('#main');
     target?.focus({ preventScroll: true });
   }
+}
+
+function publicReceipt(code) {
+  return api('/verify/' + encodeURIComponent(code)).then((data) => data.receipt).catch(() => null);
 }
 
 function navigate(path, replace = false) {

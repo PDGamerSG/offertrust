@@ -217,7 +217,33 @@ export function timeline(offer, audit) {
   </ol></section>`;
 }
 
-export function offerDetail(offer, invite, audit) {
+function daysUntil(day) {
+  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+  return Math.round((new Date(day + 'T00:00:00Z') - today) / 86_400_000);
+}
+
+// A candidate's pre-acceptance checklist, built from the public receipt and the timeline audit.
+export function readinessPanel(offer, receipt, audit) {
+  const days = daysUntil(offer.expiresOn);
+  const items = [
+    [receipt?.integrityPassed ? 'ok' : 'warn', 'Signed terms match', receipt?.integrityPassed ? 'The terms on this page are the ones the employer signed.' : 'The public receipt could not confirm the signed terms. Ask the employer before you reply.'],
+    [receipt?.issuerVerified ? 'ok' : 'warn', 'Employer approved', receipt?.issuerVerified ? receipt.company + ' is an approved issuer on OfferTrust.' : 'The employer does not have active issuer approval.'],
+    receipt?.issuerDomain
+      ? ['ok', 'Company domain verified', html`Emails about this offer should come from <strong>@${receipt.issuerDomain}</strong>. Treat any other address with suspicion.`]
+      : ['info', 'Company domain not verified', 'Confirm the recruiter\'s email address through the company\'s official website.'],
+    receipt?.letterRegistered
+      ? ['info', 'Offer letter registered', html`<a class="text-link" data-link href="/verify?code=${encodeURIComponent(offer.code)}">Check your letter file on the receipt</a> to make sure it was not edited.`]
+      : ['info', 'No letter file registered', 'The terms on this page are the signed terms. Compare any letter you received against them.'],
+    [audit?.intact === false ? 'warn' : 'ok', 'Timeline intact', audit?.intact === false ? 'The offer history does not match its hash chain.' : 'No event in this offer\'s history has been changed.'],
+    [days <= 2 ? 'warn' : 'info', 'Reply deadline', days < 0 ? 'The deadline has passed.' : days === 0 ? 'Reply today, before 23:59 UTC.' : `${days} ${days === 1 ? 'day' : 'days'} left to decide. Take the time you need.`],
+    ['info', 'No payment is ever needed', html`Genuine employers never charge fees to join. If anyone asks you to pay, <a class="text-link" data-link href="/check">run a scam check</a> and report them.`],
+  ];
+  return html`<section class="panel readiness-panel" aria-labelledby="readiness-title"><h2 id="readiness-title">Before you accept</h2>
+    <ul class="readiness">${items.map(([tone, title, text]) => html`<li class="${tone}"><span class="readiness-icon">${icon(tone === 'ok' ? 'check' : tone === 'warn' ? 'warning' : 'clock', 14)}</span>
+      <div><strong>${title}</strong><p>${text}</p></div></li>`)}</ul></section>`;
+}
+
+export function offerDetail(offer, invite, audit, receipt = null) {
   const candidate = state.actor.role === 'candidate';
   const isDraft = offer.status === 'draft';
   const active = offer.status === 'issued';
@@ -253,6 +279,7 @@ export function offerDetail(offer, invite, audit) {
           <a class="text-link" data-link href="/benchmark?${new URLSearchParams({ title: offer.title, location: offer.location, annualPay: String(offer.amount), currency: offer.currency })}">${icon('coins', 18)} Check pay against typical range</a><button class="button ghost compact" type="button" data-action="print">${icon('print', 17)} Print offer</button></div>`}
       </section>
       <div class="detail-aside">
+        ${candidate && active && readinessPanel(offer, receipt, audit)}
         ${!candidate && invite && html`<section class="panel sharing-panel"><h2>Share this offer</h2><p>Send the private link only to the intended candidate. Anyone with it can open the offer and respond.</p>
           <button type="button" class="button primary full" data-action="copy" data-copy="${privateUrl}">${icon('lock', 17)} Copy private invitation</button>
           <button type="button" class="button secondary full" data-action="copy" data-copy="${location.origin + verificationUrl}">${icon('link', 17)} Copy public receipt</button>
