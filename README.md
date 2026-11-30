@@ -49,6 +49,7 @@ Job offers usually travel as email attachments and chat messages. A candidate ca
 | Pay check | A candidate sees where an offer sits against illustrative pay ranges for the role family, city and experience, with negotiation tips and a scam warning for unrealistic pay. |
 | Negotiation coach | A candidate picks what to ask for and gets a ready-to-send counter-offer email with talking points. Claude writes it when a key is set; a built-in template writes it otherwise. |
 | Recruiter activity feed | The dashboard lists the latest events across all offers, next to ranked next steps. |
+| Command box | Press Ctrl+K or Cmd+K (or /) anywhere in the workspace to jump to any page. Paste an offer code, a link, raw email headers or a recruiter message instead, and it opens the matching check and runs it. Pasted line breaks are kept. |
 | Developer API | Every route is described in an OpenAPI 3.1 document at `/api/openapi.json`, and `/developers` lists them with copyable examples. |
 | Design system | Offers are treated like registered post: each result gets a dated postmark, receipts have a perforated counterfoil, and codes are set in a highly legible monospace. Light and dark themes follow the system setting, and forced-colors mode is supported. See [DESIGN.md](DESIGN.md). |
 | Demo workspaces | A visitor can start an isolated, fictional workspace as recruiter, candidate or admin, with up to 100 offers. |
@@ -252,7 +253,7 @@ Taken from the Render mirror at 1440 × 900 in headless Chromium.
 ## Accessibility
 
 - Semantic landmarks and headings, with labeled form fields and clear error messages.
-- Full keyboard navigation with visible focus styles.
+- Full keyboard navigation with visible focus styles. The command box is an ARIA combobox: arrow keys move through results, Enter opens one, and Escape closes it.
 - Layouts adapt to small screens. Issued terms can be printed, with the receipt QR code.
 - Results from the scam check, link and header checks, letter check, pay check, comparison and negotiation coach are announced through `aria-live` regions, and focus moves to the result heading.
 - The workspace follows the system dark setting, honours reduced-motion preferences, and adds borders to status chips in forced-colors mode.
@@ -299,7 +300,7 @@ Environment variables:
 ### Checks
 
 ```bash
-npm test         # 131 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers
+npm test         # 138 node:test cases: workflows, roles, receipts, every engine, every route, OpenAPI coverage, security headers, command box routing
 npm run check    # syntax check of every server, route and client script
 npm run coverage # same suite with coverage: about 97% of lines and 98% of functions in src/
 npm audit --omit=dev --audit-level=moderate
@@ -344,7 +345,7 @@ The Vercel deployment serves the app through the default export in `index.js` an
 | `src/store.js` | Store backends: local JSON files or memory, Firestore, Vercel Blob |
 | `public/` | Landing page, workspace page, styles and fonts |
 | `public/app.js` | Workspace shell, client routing and event handlers |
-| `public/js/` | Client modules: `core.js` (state, templating, API client), `offers.js`, `tools.js`, `verification.js`, `developers.js`, `assistant.js`, `inspect.js`, `trends.js` |
+| `public/js/` | Client modules: `core.js` (state, templating, API client), `offers.js`, `tools.js`, `verification.js`, `developers.js`, `assistant.js`, `inspect.js`, `trends.js`, `palette.js` (command box) and `intents.js` (its routing rules, tested under Node) |
 | `test/` | `node:test` suites for the API, each engine, and every route |
 | `render.yaml` | Render Blueprint |
 | `Dockerfile` | Container for Cloud Run |

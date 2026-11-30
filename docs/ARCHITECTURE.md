@@ -145,7 +145,7 @@ sequenceDiagram
 
 ## Client modules
 
-`public/app.js` keeps the shell, client routing and event handlers. Views live in ES modules under `public/js/`: `core.js` (state, the escaping HTML template tag, icons, the API client), `offers.js`, `tools.js`, `verification.js`, `developers.js`, `assistant.js`, `inspect.js` and `trends.js`. Scripts and styles are served with `Cache-Control: no-cache`, and pages stamp their asset URLs with a content hash, so a deploy never mixes old and new modules.
+`public/app.js` keeps the shell, client routing and event handlers. Views live in ES modules under `public/js/`: `core.js` (state, the escaping HTML template tag, icons, the API client), `offers.js`, `tools.js`, `verification.js`, `developers.js`, `assistant.js`, `inspect.js`, `trends.js`, and `palette.js` for the command box. The command box's routing rules live in `intents.js`, which has no DOM access, so `test/intents.test.js` runs them under Node. A chosen check travels to its page as a pending form fill that the router applies and submits after the page renders. Scripts and styles are served with `Cache-Control: no-cache`, and pages stamp their asset URLs with a content hash, so a deploy never mixes old and new modules.
 
 ## Context
 
