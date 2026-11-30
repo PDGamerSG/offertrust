@@ -6,6 +6,7 @@ import { headerExample, headersView, inspectPage, linkExample, linksView } from 
 import { trendsPage } from './js/trends.js';
 import { developersPage } from './js/developers.js';
 import { assistantPage, clearConversation, conversationView, loadConversation, saveConversation } from './js/assistant.js';
+import { initPalette, openPalette, shortcutLabel } from './js/palette.js';
 
 function shell(path, content) {
   const actor = state.actor;
@@ -57,6 +58,7 @@ function shell(path, content) {
         <header class="topbar">
           <a class="mobile-brand" href="/" aria-label="OfferTrust home"><img src="/favicon.svg?v=ink" width="34" height="34" alt=""></a>
           <div class="breadcrumb"><span>Workspace</span> ${icon('chevron', 13)} <strong>${label}</strong></div>
+          <button class="palette-open" type="button" data-action="palette" aria-label="Search or paste a code" aria-keyshortcuts="Control+K Meta+K">${icon('search', 16)}<span>Search or paste a code</span><kbd>${shortcutLabel}</kbd></button>
           <div class="top-actions">
             ${playground ? html`<label class="role-select"><span class="sr-only">Switch demo role</span>${icon('lab', 16)}
               <select data-role-select aria-label="Switch demo role">
@@ -235,6 +237,14 @@ async function route({ focus = true } = {}) {
     const target = path === '/verify' && location.search ? document.querySelector('#verification-result') : document.querySelector('#main');
     target?.focus({ preventScroll: true });
   }
+  // A check chosen in the command box arrives with the pasted text; fill the form and run it.
+  const fill = state.pendingFill;
+  state.pendingFill = null;
+  const form = fill && document.querySelector('[data-form="' + fill.form + '"]');
+  if (form?.elements[fill.field]) {
+    form.elements[fill.field].value = fill.value;
+    form.requestSubmit();
+  }
 }
 
 function publicReceipt(code) {
@@ -315,6 +325,7 @@ async function clickAction(control) {
     await setRole(role);
     return navigate(roleRoutes[role]);
   }
+  if (action === 'palette') return openPalette();
   if (action === 'assistant-suggest') {
     const form = document.querySelector('[data-form=assistant]');
     form.elements.message.value = control.dataset.text;
@@ -655,6 +666,11 @@ app.addEventListener('submit', async (event) => {
     if (submitter) submitter.disabled = false;
     delete form.dataset.busy;
   }
+});
+
+initPalette((item) => {
+  state.pendingFill = item.fill ?? null;
+  return navigate(item.href);
 });
 
 window.addEventListener('popstate', () => route());
