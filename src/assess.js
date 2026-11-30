@@ -1,3 +1,5 @@
+import { extractLinks, inspectLink, lookalikeBrand } from './links.js';
+
 const FREEMAIL = new Set([
   'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'ymail.com', 'outlook.com', 'hotmail.com',
   'live.com', 'msn.com', 'proton.me', 'protonmail.com', 'icloud.com', 'me.com', 'aol.com', 'rediffmail.com',
@@ -92,11 +94,13 @@ function domainMatchesEmployer(domain, employer) {
 
 function buildContext(fields) {
   const senderDomain = domainOf(fields.sender) || domainOf(fields.text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0] ?? '');
+  const all = [fields.text, fields.sender, fields.role, fields.employer].filter(Boolean).join('\n');
   return {
     ...fields,
-    all: [fields.text, fields.sender, fields.role, fields.employer].filter(Boolean).join('\n'),
+    all,
     senderDomain,
     freemail: FREEMAIL.has(senderDomain),
+    links: extractLinks(all).map((link) => inspectLink(link, { employer: fields.employer })),
   };
 }
 
@@ -182,6 +186,24 @@ export const RULES = [
     test: (ctx) => snippet(ctx.all, /\b(?:bit\.ly|tinyurl\.com|goo\.gl|cutt\.ly|rb\.gy|is\.gd|t\.ly|shorturl\.at|tiny\.cc|ow\.ly)\/\S*/i),
   },
   {
+    id: 'lookalike_domain', label: 'Uses a domain that imitates a well-known employer', severity: 'high', weight: 30,
+    test: (ctx) => {
+      const brand = ctx.senderDomain && lookalikeBrand(ctx.senderDomain);
+      if (brand) return `${ctx.senderDomain} imitates ${brand}`;
+      const link = ctx.links.find((item) => item.findings.some((finding) => finding.id === 'lookalike'));
+      return link ? `${link.domain}: ${link.findings.find((finding) => finding.id === 'lookalike').label.toLowerCase()}` : null;
+    },
+  },
+  {
+    id: 'dangerous_link', label: 'Contains a link that hides where it leads or installs an app', severity: 'high', weight: 25,
+    test: (ctx) => {
+      const link = ctx.links.find((item) => item.findings.some((finding) => ['userinfo', 'ip_host', 'punycode', 'download'].includes(finding.id)));
+      if (!link) return null;
+      const finding = link.findings.find((item) => ['userinfo', 'ip_host', 'punycode', 'download'].includes(item.id));
+      return `${link.host}: ${finding.label.toLowerCase()}`;
+    },
+  },
+  {
     id: 'code_mismatch', label: 'Offer code belongs to a different employer', severity: 'high', weight: 35,
     test: (ctx) => codeBelongsElsewhere(ctx),
   },
@@ -218,6 +240,8 @@ const ADVICE = {
   poor_formatting: 'Treat sloppy, shouty messages with extra caution and verify the sender independently.',
   confidential: 'Talk it over with someone you trust. Scammers ask for secrecy to stop you checking.',
   url_shortener: 'Do not open shortened links. Type the company website address yourself.',
+  lookalike_domain: 'The address imitates a real employer. Find the company\'s official careers page yourself and contact HR from there.',
+  dangerous_link: 'Do not open the link or install anything it offers. Apps sent by recruiters can read your OTPs and messages.',
   code_mismatch: 'The offer code belongs to another company. Scammers reuse real codes, so ask the employer for its own code and verify it.',
   demo_code: 'This code is a fictional demo record. A real employer sends a code that names it on the receipt.',
   community_reports: 'Other candidates have reported this sender. Stop contact and report it to the job site and your national cybercrime portal.',
