@@ -21,6 +21,11 @@ test('lookalike employer domains are caught and official domains are not', () =>
     assert.equal(lookalikeBrand(host), null, host);
   }
   assert.equal(officialBrand('in.linkedin.com'), 'linkedin');
+  assert.equal(officialBrand('www.google.co.in'), 'google');
+  assert.equal(officialBrand('amazon.de'), 'amazon');
+  assert.equal(lookalikeBrand('amazon.co.uk'), null);
+  assert.equal(lookalikeBrand('tcs.co.in'), 'tcs', 'only global brands get country sites');
+  assert.equal(lookalikeBrand('google.xyz'), 'google');
   assert.equal(officialBrand('linkedin.com.evil.top'), null);
 });
 

@@ -36,6 +36,9 @@ export const BRANDS = {
   offertrust: ['offertrust.pallabdas.me'],
 };
 const JOB_SITES = new Set(['linkedin', 'naukri', 'indeed', 'foundit', 'internshala', 'glassdoor']);
+// Global brands that run country sites such as google.co.in or amazon.de.
+const COUNTRY_SITES = new Set(['amazon', 'google', 'microsoft', 'apple', 'ibm', 'accenture', 'deloitte', 'capgemini', 'indeed', 'linkedin']);
+const COUNTRIES = new Set(['in', 'uk', 'de', 'fr', 'jp', 'ca', 'au', 'sg', 'ae', 'nl', 'es', 'it', 'br', 'mx', 'ie', 'se', 'ch']);
 
 const SHORTENERS = new Set([
   'bit.ly', 'tinyurl.com', 'goo.gl', 'cutt.ly', 'rb.gy', 'is.gd', 't.ly', 'shorturl.at', 'tiny.cc', 'ow.ly',
@@ -88,6 +91,8 @@ export function officialBrand(host) {
   for (const [brand, domains] of Object.entries(BRANDS)) {
     if (domains.some((domain) => onDomain(host, domain))) return brand;
   }
+  const [label, ...suffix] = registrableDomain(host).split('.');
+  if (COUNTRY_SITES.has(label) && COUNTRIES.has(suffix.at(-1)) && (suffix.length === 1 || ['co', 'com'].includes(suffix[0]))) return label;
   return null;
 }
 
