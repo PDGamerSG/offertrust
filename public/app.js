@@ -3,6 +3,7 @@ import { auditView, candidateInbox, dashboard, insightsPage, offerDetail, offerF
 import { adviceView, assessmentView, benchmarkPage, benchmarkView, checkPage, comparePage, comparisonView, negotiatePage, negotiationView, placeBand, scamExample } from './js/tools.js';
 import { batchView, letterResultView, verificationPage } from './js/verification.js';
 import { headerExample, headersView, inspectPage, linkExample, linksView } from './js/inspect.js';
+import { trendsPage } from './js/trends.js';
 import { developersPage } from './js/developers.js';
 import { assistantPage, clearConversation, conversationView, loadConversation, saveConversation } from './js/assistant.js';
 
@@ -12,7 +13,7 @@ function shell(path, content) {
   const offers = path === '/app' || path.startsWith('/offers');
   const candidate = path === '/candidate' || path === '/offer';
   const review = path === '/review';
-  const label = path === '/inspect' ? 'Link and email check' : path === '/assistant' ? 'Ask OfferTrust' : path === '/developers' ? 'Developer API' : path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
+  const label = path === '/trends' ? 'Scam trends' : path === '/inspect' ? 'Link and email check' : path === '/assistant' ? 'Ask OfferTrust' : path === '/developers' ? 'Developer API' : path === '/negotiate' ? 'Negotiation coach' : path === '/benchmark' ? 'Pay check' : path === '/compare' ? 'Compare offers' : path === '/check' ? 'Scam check' : path === '/insights' ? 'Hiring insights' : path === '/verify' ? 'Verify an offer' : candidate ? 'Candidate inbox' : review ? 'Issuer review' : offers ? 'Recruitment offers' : 'Account';
   return html`
     <div class="layout">
       <aside class="sidebar">
@@ -37,6 +38,7 @@ function shell(path, content) {
             ${navLink('/assistant', 'Ask OfferTrust', 'spark', path === '/assistant')}
             ${navLink('/check', 'Scam check', 'radar', path === '/check')}
             ${navLink('/inspect', 'Link and email check', 'link', path === '/inspect')}
+            ${navLink('/trends', 'Scam trends', 'flag', path === '/trends')}
             ${navLink('/compare', 'Compare offers', 'scale', path === '/compare')}
             ${navLink('/benchmark', 'Pay check', 'coins', path === '/benchmark')}
             ${navLink('/negotiate', 'Negotiation coach', 'message', path === '/negotiate')}
@@ -184,6 +186,8 @@ async function route({ focus = true } = {}) {
       content = checkPage({ offerCode: (new URLSearchParams(location.search).get('code') || '').slice(0, 48) });
     } else if (path === '/compare') {
       content = comparePage();
+    } else if (path === '/trends') {
+      content = trendsPage(await api('/reports/trends'));
     } else if (path === '/inspect') {
       content = inspectPage();
     } else if (path === '/assistant') {

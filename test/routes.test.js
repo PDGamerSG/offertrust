@@ -499,3 +499,16 @@ test('a candidate can check the sample offer letter file without uploading it', 
   assert.equal((await get('/api/verify/OT-ABCDEF123456-ABCDEF12345678/letter', json({ sha256 }))).status, 404);
   assert.equal((await get('/samples/northline-offer-letter.txt')).status, 200);
 });
+
+test('scam trends are public and include a demo visitor\'s own reports', async (t) => {
+  const get = await harness(t);
+  assert.equal((await get('/trends')).status, 200);
+  const anonymous = JSON.parse((await get('/api/reports/trends')).text);
+  assert.equal(anonymous.totals.reports, 0);
+  assert.equal(anonymous.includesDemo, false);
+  const cookie = await demoCookie(get, 'candidate');
+  const demo = JSON.parse((await get('/api/reports/trends', { headers: { Cookie: cookie } })).text);
+  assert.equal(demo.includesDemo, true);
+  assert.ok(demo.totals.reports >= 3);
+  assert.ok(demo.reasons.some((reason) => reason.id === 'upfront-fee'));
+});
