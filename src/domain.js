@@ -168,6 +168,7 @@ export function publicReceipt(offer, issuer, secret, now, demo) {
     issuerVerified: issuer?.status === 'verified', integrityPassed: intact,
     issuedAt: offer.issuedAt, expiresOn: offer.expiresOn, fingerprint: offer.fingerprint, demo,
     letterRegistered: Boolean(offer.letterHash),
+    issuerDomain: issuer?.status === 'verified' && issuer.domainVerifiedAt ? issuer.domain : null,
   };
 }
 
@@ -176,6 +177,7 @@ export function seedDemo(state, workspace, secret, now) {
     id: 'demo', name: 'Arjun Mehta', email: 'arjun@northline.example', company: 'Northline Studio',
     evidence: 'Sample employer identity for the interactive demo.', status: 'verified',
     reviewedAt: addDays(now, -6).toISOString(), createdAt: addDays(now, -7).toISOString(),
+    domain: 'northline.example', domainVerifiedAt: addDays(now, -7).toISOString(),
   };
   state.members.pending = {
     id: 'pending', name: 'Nadia Rao', email: 'nadia@atlas.example', company: 'Atlas Works',
@@ -217,5 +219,5 @@ export function sampleReceipt(secret, now) {
     issuedAt: '2026-11-29T08:00:00.000Z', status: 'issued', letterHash: SAMPLE_LETTER_HASH,
   };
   offer.fingerprint = fingerprint(secret, offer);
-  return publicReceipt(offer, { status: 'verified' }, secret, now, true);
+  return publicReceipt(offer, { status: 'verified', domain: 'northline.example', domainVerifiedAt: '2026-11-28T08:00:00.000Z' }, secret, now, true);
 }

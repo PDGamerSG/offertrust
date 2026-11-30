@@ -74,7 +74,30 @@ export function activityFeed(activity = []) {
   </section>`;
 }
 
-export function dashboard(offers, insights, activity) {
+export function domainPanel(domain) {
+  if (!domain) return null;
+  if (domain.verifiedAt) {
+    return html`<div class="notice domain-ok" role="status">${icon('shield')} <div><strong>${domain.domain} is verified</strong>
+      <p>Your receipts show this domain, and the scam check trusts messages sent from it for your offer codes.</p></div></div>`;
+  }
+  if (!domain.eligible) {
+    return html`<div class="notice" role="status">${icon('building')} <div><strong>Domain verification unavailable</strong>
+      <p>Register with a work email on your company domain to prove you control it.</p></div></div>`;
+  }
+  return html`<section class="panel domain-panel" aria-labelledby="domain-title">
+    <div class="panel-head"><div><h2 id="domain-title">${icon('link', 19)} Verify ${domain.domain}</h2>
+      <p>Add this DNS TXT record at your domain provider, then check it. Candidates will see the verified domain on every receipt.</p></div></div>
+    <dl class="dns-record">
+      <div><dt>Type</dt><dd><code>${domain.type}</code></dd></div>
+      <div><dt>Name</dt><dd><code>${domain.name}</code> <button class="button ghost compact" type="button" data-action="copy" data-copy="${domain.name}">Copy</button></dd></div>
+      <div><dt>Value</dt><dd><code>${domain.value}</code> <button class="button ghost compact" type="button" data-action="copy" data-copy="${domain.value}">Copy</button></dd></div>
+    </dl>
+    <div class="form-actions start"><button class="button primary compact" type="button" data-action="domain-check">${icon('search', 16)} Check DNS now</button></div>
+    <p class="help" id="domain-status" role="status"></p>
+  </section>`;
+}
+
+export function dashboard(offers, insights, activity, domain = null) {
   state.offers = offers;
   const actor = state.actor;
   const statusesToCount = [
@@ -88,6 +111,7 @@ export function dashboard(offers, insights, activity) {
   return html`
     ${pageHeading('Recruitment offers', 'Manage offers and track every candidate decision.', create)}
     ${actor.issuerStatus !== 'verified' && html`<div class="notice" role="status">${icon('building')} <div><strong>${actor.issuerStatus === 'rejected' ? 'Employer verification declined' : 'Employer verification pending'}</strong><p>You can issue offers once your employer is approved.</p></div><button class="button compact secondary" type="button" data-action="refresh">Refresh</button></div>`}
+    ${domainPanel(domain)}
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-content">
         <span class="hero-icon">${icon('shield', 22)}</span>
@@ -281,6 +305,9 @@ export function reviewPage(recruiters, reports = []) {
       ${ordered.map((recruiter) => html`<article class="panel review-card"><div class="review-head">
         <span class="empty-icon">${icon('building', 22)}</span><div><h2>${recruiter.company}</h2><p>${recruiter.name} · ${recruiter.email}</p></div>${badge(recruiter.status)}</div>
         <div class="review-evidence"><h3>Employer evidence</h3><p>${recruiter.evidence}</p></div>
+        <p class="domain-line ${recruiter.domainVerifiedAt ? 'ok' : ''}">${icon(recruiter.domainVerifiedAt ? 'shield' : 'link', 15)} ${recruiter.domainVerifiedAt
+          ? html`Controls <strong>${recruiter.domain}</strong>, verified by DNS on ${date(recruiter.domainVerifiedAt)}`
+          : html`Email domain <strong>${recruiter.email.split('@')[1]}</strong> not verified by DNS yet`}</p>
         ${recruiter.reviewNote && html`<p class="help">Latest review · ${recruiter.reviewNote}</p>`}
         <form data-form="review" data-id="${recruiter.id}">
           <label>Review note <input name="note" required minlength="4" maxlength="400" placeholder="What did you check?"></label>
