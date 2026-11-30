@@ -96,6 +96,20 @@ Sources: `src/calendar.js`, `src/server-app.js:415`.
 - **Timeline hash chain.** `appendEvent` (`src/domain.js`) calls `extendChain` (`src/audit.js`), which stores `auditHead` = SHA-256(previous head, event). `GET /api/offers/:code` returns an audit summary, and `GET /api/offers/:code/audit` returns every hash. Offers without `auditHead` report the chain as not recorded.
 - **Badges and QR codes.** `GET /api/verify/:code/badge.svg` renders the live receipt result into an SVG with escaped text. `GET /api/verify/:code/qr.svg` encodes the receipt URL, built from the request origin and a validated code.
 - **Community scam reports.** `POST /api/reports` stores a report in the caller's demo workspace, or in `PUBLIC` for everyone else. The scam check reads `PUBLIC` plus the caller's demo workspace, and adds a weighted signal when a sender has two open reports or one confirmed report.
+- **Scam trends.** `GET /api/reports/trends` reads the same report lists and returns `scamTrends` (`src/trends.js`): totals, counts by reason and channel, 12 weekly buckets, and up to 10 company domains with a confirmed report. The response is private to the caller's cache for 60 seconds, because demo visitors also see their own workspace's reports.
+
+## Employer domain verification
+
+`GET /api/domain` returns `domainChallenge(secret, member)` (`src/domain-verify.js`): the registrable domain of the recruiter's email, whether it is eligible (not a free email provider), and the TXT record name and value. `POST /api/domain/check` calls `checkDomain` with the injected `resolveTxt` (`node:dns/promises` by default, a fake in tests), which joins TXT chunks, treats `ENOTFOUND` and `ENODATA` as "not found", and turns timeouts and other DNS errors into 503. A match saves `domain` and `domainVerifiedAt` on the member. `publicReceipt` adds `issuerDomain` for approved issuers with a verified domain, and the scam check passes it on as `verifiedOffer.domain`, where it decides `code_mismatch` and the `issuer_domain` signal by registrable domain.
+
+## Link and email header checks
+
+- **Link check.** `POST /api/inspect/links` passes the text to `inspectLinks` (`src/links.js`), which extracts up to 12 addresses and runs `inspectLink` on each: `@` before the host, raw IP hosts, `xn--` labels, a lookalike brand from `lookalikeBrand`, app or archive downloads, short links, free hosts, risky domain endings, plain `http`, deep subdomain chains, and a domain without the employer's name. Each link gets `danger`, `caution` or `ok`. `assessOffer` reuses the same functions for its `lookalike_domain` and `dangerous_link` rules.
+- **Email header check.** `POST /api/inspect/headers` passes the header block to `analyzeHeaders` (`src/headers.js`). It unfolds continuation lines, reads From, Reply-To and Return-Path, takes SPF, DKIM and DMARC from `Authentication-Results` (falling back to `Received-SPF` and `DKIM-Signature`), and checks that the DKIM domain, Reply-To and Return-Path share the From address's registrable domain. Nothing is resolved over the network. Both routes share the scam check's limit of 60 requests per 5 minutes and store nothing.
+
+## Offer letter fingerprint
+
+`parseTerms` accepts an optional 64-character hex `letterHash`. `fingerprint` (`src/domain.js`) appends it to the signed fields only when present, so older offers verify unchanged. `publicReceipt` adds `letterRegistered`. `POST /api/verify/:code/letter` reads the receipt (404 for unknown codes and drafts), loads the stored hash with `letterFor` (`src/server-app.js`), and returns `match` from a constant-time comparison, or `null` when no letter is registered. Hashes are computed in the browser with `crypto.subtle.digest`, so letter files never reach the server.
 
 ## Candidate tools
 
@@ -104,7 +118,7 @@ Sources: `src/calendar.js`, `src/server-app.js:415`.
 
 ## Ask OfferTrust
 
-The assistant route normalises the conversation (at most 12 turns, the last user message up to 4000 characters) and builds four tools bound to the caller's session. With a Claude client, `createAssistant` sends the conversation and tool definitions, runs any requested tools, returns their results as `tool_result` blocks (errors marked `is_error`), and repeats for at most four rounds. Without a client, or when the model fails or refuses, `routeIntent` chooses tools from patterns in the latest message. The response lists the tools that ran and links to the matching pages.
+The assistant route normalises the conversation (at most 12 turns, the last user message up to 4000 characters) and builds six tools bound to the caller's session: `verify_offer`, `scam_check`, `pay_check`, `check_links`, `check_email_headers` and `my_offers`. With a Claude client, `createAssistant` sends the conversation and tool definitions, runs any requested tools, returns their results as `tool_result` blocks (errors marked `is_error`), and repeats for at most four rounds. Without a client, or when the model fails or refuses, `routeIntent` chooses tools from patterns in the latest message. The response lists the tools that ran and links to the matching pages.
 
 ```mermaid
 sequenceDiagram
@@ -117,7 +131,7 @@ sequenceDiagram
     R->>C: conversation + tool definitions
     loop up to 4 rounds
       C-->>R: tool_use blocks
-      R->>T: verify_offer / scam_check / pay_check / my_offers
+      R->>T: verify_offer / scam_check / pay_check / check_links / check_email_headers / my_offers
       T-->>R: results
       R->>C: tool_result blocks
     end
@@ -131,7 +145,7 @@ sequenceDiagram
 
 ## Client modules
 
-`public/app.js` keeps the shell, client routing and event handlers. Views live in ES modules under `public/js/`: `core.js` (state, the escaping HTML template tag, icons, the API client), `offers.js`, `tools.js`, `verification.js`, `developers.js` and `assistant.js`. Scripts and styles are served with `Cache-Control: no-cache`, and pages stamp their asset URLs with a content hash, so a deploy never mixes old and new modules.
+`public/app.js` keeps the shell, client routing and event handlers. Views live in ES modules under `public/js/`: `core.js` (state, the escaping HTML template tag, icons, the API client), `offers.js`, `tools.js`, `verification.js`, `developers.js`, `assistant.js`, `inspect.js` and `trends.js`. Scripts and styles are served with `Cache-Control: no-cache`, and pages stamp their asset URLs with a content hash, so a deploy never mixes old and new modules.
 
 ## Context
 
