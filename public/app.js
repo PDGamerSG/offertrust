@@ -1,7 +1,7 @@
-import { api, app, csvCell, empty, html, icon, initials, navLink, notify, pageHeading, render, roleLink, state } from './js/core.js';
+import { api, app, csvCell, empty, html, icon, initials, navLink, notify, pageHeading, render, roleLink, sha256File, state } from './js/core.js';
 import { auditView, candidateInbox, dashboard, insightsPage, offerDetail, offerForm, offerTable, options, reviewPage } from './js/offers.js';
 import { adviceView, assessmentView, benchmarkPage, benchmarkView, checkPage, comparePage, comparisonView, negotiatePage, negotiationView, placeBand, scamExample } from './js/tools.js';
-import { batchView, verificationPage } from './js/verification.js';
+import { batchView, letterResultView, verificationPage } from './js/verification.js';
 import { headerExample, headersView, inspectPage, linkExample, linksView } from './js/inspect.js';
 import { developersPage } from './js/developers.js';
 import { assistantPage, clearConversation, conversationView, loadConversation, saveConversation } from './js/assistant.js';
@@ -319,6 +319,13 @@ async function clickAction(control) {
     } else form.elements.headers.value = headerExample;
     return form.querySelector('textarea').focus();
   }
+  if (action === 'letter-clear') {
+    const form = control.closest('form');
+    form.elements.letterHash.value = '';
+    form.querySelector('#letter-status').textContent = 'Letter removed. Save the draft to apply.';
+    control.remove();
+    return;
+  }
   if (action === 'assistant-reset') {
     clearConversation();
     return route({ focus: false });
@@ -419,7 +426,43 @@ app.addEventListener('input', (event) => {
   if (event.target.matches('[data-search]')) filteredOffers();
 });
 
+const LETTER_LIMIT = 25 * 1024 * 1024;
+
+async function fingerprintLetter(input) {
+  const status = input.form.querySelector('#letter-status');
+  const file = input.files[0];
+  if (!file) return;
+  if (file.size > LETTER_LIMIT) {
+    input.value = '';
+    status.textContent = 'Choose a letter file under 25 MB.';
+    return;
+  }
+  status.textContent = 'Fingerprinting ' + file.name + '…';
+  const hash = await sha256File(file);
+  input.form.elements.letterHash.value = hash;
+  render(status, html`${icon('check', 14)} ${file.name}: fingerprint <code>${hash.slice(0, 16)}…</code> is signed into the offer when you issue it.`);
+}
+
+async function checkLetter(input) {
+  const target = document.querySelector('#letter-result');
+  const file = input.files[0];
+  if (!file) return;
+  if (file.size > LETTER_LIMIT) {
+    render(target, html`<p class="verification-note warn" role="status">Choose a file under 25 MB.</p>`);
+    return;
+  }
+  render(target, html`<p class="muted-line" role="status">Fingerprinting ${file.name}…</p>`);
+  try {
+    const result = await api('/verify/' + encodeURIComponent(input.dataset.code) + '/letter', 'POST', { sha256: await sha256File(file) });
+    render(target, letterResultView(result, file.name));
+  } catch (failure) {
+    render(target, html`<p class="verification-note warn" role="status">${failure.message}</p>`);
+  }
+}
+
 app.addEventListener('change', async (event) => {
+  if (event.target.matches('[data-letter-file]')) return fingerprintLetter(event.target).catch((error) => notify(error.message));
+  if (event.target.matches('[data-letter-check]')) return checkLetter(event.target);
   if (event.target.matches('[data-status]')) filteredOffers();
   if (!event.target.matches('[data-role-select]')) return;
   const picker = event.target;

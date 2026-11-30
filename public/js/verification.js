@@ -43,7 +43,15 @@ export function verificationPage(code, receipt, error) {
           <div class="receipt-checks">
             ${checkRow('building', 'Employer approval', receipt.issuerVerified ? 'Approved issuer account' : 'Issuer approval unavailable', receipt.issuerVerified)}
             ${checkRow('fingerprint', 'Offer integrity', receipt.integrityPassed ? 'Signature matches the issued terms' : 'Signature does not match the stored terms', receipt.integrityPassed)}
+            ${receipt.letterRegistered && checkRow('file', 'Offer letter', 'The issuer signed a fingerprint of the letter file into this offer', true)}
           </div>
+          ${receipt.letterRegistered && html`<div class="letter-check">
+            <h4>${icon('file', 16)} Check your offer letter file</h4>
+            <p>Choose the letter you received. It is fingerprinted on this device with SHA-256 and never uploaded; only the fingerprint is compared.</p>
+            <label class="file-pick">Offer letter file <input type="file" data-letter-check data-code="${receipt.code}"></label>
+            ${receipt.code === state.sampleCode && html`<p class="help">Try it with the <a class="text-link" href="/samples/northline-offer-letter.txt" download>sample letter</a>, then change one character and check it again.</p>`}
+            <div id="letter-result" aria-live="polite"></div>
+          </div>`}
           <dl class="receipt-meta">
             <div><dt>Issued</dt><dd>${date(receipt.issuedAt)}</dd></div>
             <div><dt>Reply deadline</dt><dd>${date(receipt.expiresOn)}</dd></div>
@@ -80,6 +88,13 @@ export function verificationPage(code, receipt, error) {
       </form>
       <div id="batch-result" aria-live="polite"></div>
     </section>`;
+}
+
+export function letterResultView(result, fileName) {
+  if (!result.registered) return html`<p class="verification-note warn" role="status">${icon('warning', 15)} The employer did not register a letter for this offer.</p>`;
+  return result.match
+    ? html`<p class="verification-note ok" role="status">${icon('check', 15)} ${fileName} matches the letter the employer registered. It has not been changed.</p>`
+    : html`<p class="verification-note warn" role="status">${icon('warning', 15)} ${fileName} does not match the registered letter. It may have been edited, or it is a different version. Ask the employer to confirm before you sign anything.</p>`;
 }
 
 export const resultLabels = {

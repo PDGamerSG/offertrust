@@ -1,9 +1,11 @@
-import { AppError, fail } from '../domain.js';
+import { AppError, equal, fail } from '../domain.js';
 import { deadlineEvent } from '../calendar.js';
 import { verificationBadge, verificationQr } from '../badge.js';
 
 // Public verification: receipts, batch checks, badges, QR codes and reminders. None of these need a session.
-export function registerVerificationRoutes(api, { clock, receiptFor, receiptSigner, siteOrigin, codeParam, limits: { verifyLimit } }) {
+export function registerVerificationRoutes(api, {
+  clock, receiptFor, letterFor, receiptSigner, siteOrigin, codeParam, limits: { verifyLimit },
+}) {
   api.get('/verify/jwks.json', (_req, res) => {
     res.json(receiptSigner.jwks);
   });
@@ -32,6 +34,24 @@ export function registerVerificationRoutes(api, { clock, receiptFor, receiptSign
     }));
     const summary = results.reduce((counts, item) => ({ ...counts, [item.result]: (counts[item.result] ?? 0) + 1 }), {});
     res.json({ results, summary, checkedAt: clock().toISOString() });
+  });
+
+  // Candidates check an offer letter file by sending only its SHA-256, computed in the browser.
+  api.post('/verify/:code/letter', verifyLimit, async (req, res) => {
+    const { sha256 } = req.body ?? {};
+    if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(sha256)) {
+      fail(422, 'Send the SHA-256 fingerprint of the letter as 64 hexadecimal characters.');
+    }
+    const checkedAt = clock();
+    const receipt = await receiptFor(req.params.code, checkedAt);
+    const registered = await letterFor(req.params.code);
+    res.json({
+      code: receipt.code,
+      result: receipt.result,
+      registered: Boolean(registered),
+      match: registered ? equal(registered, sha256.toLowerCase()) : null,
+      checkedAt: checkedAt.toISOString(),
+    });
   });
 
   api.get('/verify/:code/badge.svg', verifyLimit, async (req, res) => {

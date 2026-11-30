@@ -150,6 +150,15 @@ export function offerForm(offer) {
         <label>Reply deadline <input name="expiresOn" type="date" value="${offer?.expiresOn}" required aria-describedby="deadline-help"></label>
       </div><p class="help" id="deadline-help">The offer stays open through 23:59 UTC on the reply deadline.</p>
       <label class="notes-label">Offer notes <span class="muted">(optional)</span><textarea name="notes" rows="4" maxlength="1000">${offer?.notes}</textarea></label></section>
+      <section class="form-section"><h2>Offer letter <span class="muted">(optional)</span></h2>
+        <p class="help" id="letter-help">Choose the letter file you will send. Only its SHA-256 fingerprint is stored and signed into the offer when you issue it, so candidates can prove their copy is unaltered.</p>
+        <input type="hidden" name="letterHash" value="${offer?.letterHash}">
+        <div class="letter-pick">
+          <label class="file-pick">Letter file <input type="file" data-letter-file aria-describedby="letter-help letter-status"></label>
+          ${offer?.letterHash && html`<button class="button ghost compact" type="button" data-action="letter-clear">Remove letter</button>`}
+        </div>
+        <p class="letter-status" id="letter-status" role="status">${offer?.letterHash ? html`Registered fingerprint <code>${offer.letterHash.slice(0, 16)}…</code>` : 'No letter attached.'}</p>
+      </section>
       <p class="form-error" role="alert" hidden></p>
       <div class="form-actions"><a class="button secondary" href="${back}" data-link>Cancel</a><button class="button primary" type="submit">${offer ? 'Save changes' : 'Save draft'}</button></div>
     </form>`;
@@ -212,6 +221,7 @@ export function offerDetail(offer, invite, audit) {
           <div><dt>Work mode</dt><dd>${offer.workMode}</dd></div>
           <div><dt>Start date</dt><dd>${date(offer.startDate)}</dd></div>
           <div><dt>Reply deadline</dt><dd>${date(offer.expiresOn)} <span>23:59 UTC</span></dd></div>
+          ${offer.letterHash && html`<div><dt>Letter fingerprint</dt><dd><code title="${offer.letterHash}">${offer.letterHash.slice(0, 16)}…</code></dd></div>`}
         </dl>
         ${offer.notes && html`<div class="offer-notes"><h3>Offer notes</h3><p>${offer.notes}</p></div>`}
         ${!isDraft && html`<div class="terms-bottom"><a class="text-link" data-link href="${verificationUrl}">${icon('shield', 18)} Check public receipt</a>

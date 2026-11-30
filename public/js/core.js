@@ -75,6 +75,11 @@ export function render(element, content) {
   element.replaceChildren(range.createContextualFragment(content.value));
 }
 
+export async function sha256File(file) {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export function icon(name, size = 20) {
   return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${new Markup(icons[name])}</svg>`;
 }

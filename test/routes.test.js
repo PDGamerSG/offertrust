@@ -482,3 +482,20 @@ test('the scam check flags lookalike sender domains and dangerous links', async 
   assert.ok(found.includes('dangerous_link'));
   assert.equal(result.level, 'high');
 });
+
+test('a candidate can check the sample offer letter file without uploading it', async (t) => {
+  const { readFile } = await import('node:fs/promises');
+  const { createHash } = await import('node:crypto');
+  const get = await harness(t);
+  const code = JSON.parse((await get('/api/session')).text).sampleCode;
+  assert.equal(JSON.parse((await get('/api/verify/' + code)).text).receipt.letterRegistered, true);
+  const letter = await readFile(new URL('../public/samples/northline-offer-letter.txt', import.meta.url));
+  const sha256 = createHash('sha256').update(letter).digest('hex');
+  const match = JSON.parse((await get('/api/verify/' + code + '/letter', json({ sha256: sha256.toUpperCase() }))).text);
+  assert.deepEqual({ registered: match.registered, match: match.match, result: match.result }, { registered: true, match: true, result: 'verified' });
+  const edited = createHash('sha256').update(Buffer.concat([letter, Buffer.from(' ')])).digest('hex');
+  assert.equal(JSON.parse((await get('/api/verify/' + code + '/letter', json({ sha256: edited }))).text).match, false);
+  assert.equal((await get('/api/verify/' + code + '/letter', json({ sha256: 'not-a-hash' }))).status, 422);
+  assert.equal((await get('/api/verify/OT-ABCDEF123456-ABCDEF12345678/letter', json({ sha256 }))).status, 404);
+  assert.equal((await get('/samples/northline-offer-letter.txt')).status, 200);
+});
