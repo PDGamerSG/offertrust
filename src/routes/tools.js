@@ -5,6 +5,7 @@ import { LOCATIONS, benchmarkOffer } from '../benchmark.js';
 import { ASKS, templateDraft, validateNegotiation } from '../negotiate.js';
 import { inspectLinks } from '../links.js';
 import { analyzeHeaders } from '../headers.js';
+import { scamTrends } from '../trends.js';
 import {
   CHANNELS, REASONS, addReport, buildReport, publicReport, reportKeys, reputation, reputationSignal, reviewReport,
 } from '../reports.js';
@@ -14,12 +15,16 @@ import {
 export function registerToolRoutes(api, {
   store, clock, receiptFor, requireRole, advisor, negotiator, limits: { assessLimit, adviseLimit, reportLimit },
 }) {
+  // Live reports apply to everyone; a demo visitor also sees their own demo workspace's reports.
+  async function reportLists(actor) {
+    const workspaces = [LIVE, ...(actor?.playground ? [actor.workspace] : [])];
+    return Promise.all(workspaces.map(async (workspace) => (await store.read(workspace)).reports));
+  }
+
   async function communitySignal(actor, input, offerCode) {
     const keys = reportKeys({ ...senderOf(input), offerCode });
     if (keys.length === 0) return null;
-    const workspaces = [LIVE, ...(actor?.playground ? [actor.workspace] : [])];
-    const lists = await Promise.all(workspaces.map(async (workspace) => (await store.read(workspace)).reports));
-    return reputationSignal(reputation(lists, keys));
+    return reputationSignal(reputation(await reportLists(actor), keys));
   }
 
   async function assessWithReports(actor, input, offerCode, receipt = null) {
@@ -40,6 +45,11 @@ export function registerToolRoutes(api, {
       channels: Object.entries(CHANNELS).map(([id, label]) => ({ id, label })),
       reasons: Object.entries(REASONS).map(([id, label]) => ({ id, label })),
     });
+  });
+
+  api.get('/reports/trends', assessLimit, async (req, res) => {
+    const trends = scamTrends(await reportLists(req.actor), clock());
+    res.set('Cache-Control', 'private, max-age=60').json({ ...trends, includesDemo: Boolean(req.actor?.playground) });
   });
 
   api.post('/reports', reportLimit, async (req, res) => {

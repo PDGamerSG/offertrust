@@ -217,3 +217,27 @@ form[data-form=negotiate] textarea[name=notes] { min-height: 84px; }
 .letter-pick { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
 .letter-status { margin: 8px 0 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .letter-status code, .letter-check code { font-size: 12px; }
+
+/* Scam trends */
+.trend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.trend-panel { padding: 20px 22px; }
+.trend-panel h2 { margin: 0 0 16px; font-size: 1.05rem; }
+.trend-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.trend-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 5px; color: var(--text); }
+.trend-row strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.trend-bars progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.trend-bars progress::-webkit-progress-bar { background: var(--line-soft); border-radius: 999px; }
+.trend-bars progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
+.trend-bars progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+.trend-chart { margin: 0; }
+.trend-chart svg { width: 100%; height: auto; display: block; }
+.trend-chart .bar { fill: var(--accent); }
+.trend-chart .bar.empty { fill: var(--line); }
+.trend-chart text { font-size: 11px; fill: var(--muted); text-anchor: middle; font-family: inherit; }
+.trend-chart .bar-value { fill: var(--ink); font-weight: 600; }
+.trend-chart figcaption { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.domain-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.domain-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--bad-line); border-radius: 8px; background: var(--bad-bg); font-size: 13px; }
+.domain-list code { color: var(--bad); font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 960px) { .trend-grid { grid-template-columns: 1fr; } }
+@media (forced-colors: active) { .trend-chart .bar { fill: CanvasText; } .trend-bars progress { border: 1px solid CanvasText; } }

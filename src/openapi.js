@@ -146,6 +146,10 @@ export function openApiDocument(serverUrl = '/') {
         request: { type: 'object', required: ['headers'], properties: { headers: { type: 'string', minLength: 20, maxLength: 20000 } } },
         response: { type: 'object', properties: { from: open, replyTo: open, auth: open, score: { type: 'integer' }, level: { enum: ['low', 'medium', 'high'] }, verdict: { type: 'string' }, findings: { type: 'array', items: Finding } } },
       }) },
+      '/api/reports/trends': { get: operation('Candidate tools', 'Aggregate scam report counts for the last 12 weeks by reason, channel and week, with reviewer-confirmed domains', {
+        limit: '60 requests per 5 minutes',
+        response: { type: 'object', properties: { since: { type: 'string', format: 'date' }, totals: open, reasons: { type: 'array', items: open }, channels: { type: 'array', items: open }, weeks: { type: 'array', items: open }, confirmedDomains: { type: 'array', items: open }, includesDemo: { type: 'boolean' } } },
+      }) },
       '/api/reports/options': { get: operation('Candidate tools', 'Channels and reasons accepted by scam reports') },
       '/api/reports': {
         post: operation('Candidate tools', 'Report a scam sender, website, or offer code', { limit: '10 requests per 15 minutes', request: { type: 'object', properties: { sender: { type: 'string' }, offerCode: { type: 'string' }, channel: { type: 'string' }, reason: { type: 'string' }, note: { type: 'string', maxLength: 280 } } } }),
