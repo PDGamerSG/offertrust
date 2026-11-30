@@ -278,3 +278,34 @@ test('signed public receipts can be verified independently and detect edits', as
   const [revokedHeader, revokedPayload, revokedSignature] = revoked.proof.split('.');
   assert.equal(verify(null, Buffer.from(revokedHeader + '.' + revokedPayload), publicKey, Buffer.from(revokedSignature, 'base64url')), true);
 });
+
+test('an offer letter fingerprint is signed into the offer and checked on the receipt', async (t) => {
+  const h = await harness(t);
+  const recruiter = h.client();
+  await demo(recruiter);
+  const letterHash = 'ab'.repeat(32);
+  assert.equal((await recruiter('/api/offers', 'POST', { ...terms, letterHash: 'xyz' })).status, 422);
+  const { code } = await createAndIssue(recruiter, { ...terms, letterHash: letterHash.toUpperCase() });
+  const visitor = h.client();
+  assert.equal((await visitor('/api/verify/' + code)).body.receipt.letterRegistered, true);
+  assert.equal((await visitor('/api/verify/' + code + '/letter', 'POST', { sha256: letterHash })).body.match, true);
+  assert.equal((await visitor('/api/verify/' + code + '/letter', 'POST', { sha256: 'cd'.repeat(32) })).body.match, false);
+
+  const plain = await createAndIssue(recruiter);
+  assert.equal((await visitor('/api/verify/' + plain.code)).body.receipt.letterRegistered, false);
+  assert.deepEqual((await visitor('/api/verify/' + plain.code + '/letter', 'POST', { sha256: letterHash })).body.match, null);
+
+  await h.store.change(code.split('-')[1], (state) => { state.offers[code].letterHash = 'cd'.repeat(32); });
+  assert.equal((await visitor('/api/verify/' + code)).body.receipt.result, 'integrity-failed');
+});
+
+test('editing a draft can attach and remove the letter fingerprint', async (t) => {
+  const h = await harness(t);
+  const recruiter = h.client();
+  await demo(recruiter);
+  const draft = await recruiter('/api/offers', 'POST', { ...terms, letterHash: 'ef'.repeat(32) });
+  assert.equal(draft.body.offer.letterHash, 'ef'.repeat(32));
+  const cleared = await recruiter('/api/offers/' + draft.body.offer.code, 'PUT', { ...terms, letterHash: '' });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.offer.letterHash, undefined);
+});

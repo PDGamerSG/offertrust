@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  AppError, DEMO_CANDIDATE, LIVE, SAMPLE, appendEvent, checkPassword, codePattern, displayStatus,
+  AppError, DEMO_CANDIDATE, LIVE, SAMPLE, SAMPLE_LETTER_HASH, appendEvent, checkPassword, codePattern, displayStatus,
   emailField, emailId, equal, fail, fingerprint, hashPassword, inviteFor, parseTerms, publicMember,
   publicReceipt, randomId, roles, sampleReceipt, seedDemo, sign, textField,
 } from './domain.js';
@@ -443,12 +443,23 @@ export function createApp({
     return publicReceipt(offer, state.members[offer.issuerId], secret, now, workspace !== LIVE);
   }
 
+  // The registered letter fingerprint stays server-side; callers only learn whether their file matches.
+  async function letterFor(value) {
+    const code = codeParam(value);
+    if (demoEnabled && code === SAMPLE) return SAMPLE_LETTER_HASH;
+    const workspace = code.split('-')[1];
+    if (workspace === 'SAMPLE') fail(404, 'No offer found for that code.');
+    const offer = (await store.read(workspace)).offers[code];
+    if (!offer || offer.status === 'draft') fail(404, 'No offer found for that code.');
+    return offer.letterHash ?? null;
+  }
+
   function siteOrigin(req) {
     return req.protocol + '://' + req.get('host');
   }
 
   const shared = {
-    store, clock, receiptFor, receiptSigner, siteOrigin, codeParam, requireRole, advisor, negotiator,
+    store, clock, receiptFor, letterFor, receiptSigner, siteOrigin, codeParam, requireRole, advisor, negotiator,
     limits: { verifyLimit, assessLimit, adviseLimit, reportLimit },
   };
   registerVerificationRoutes(api, shared);

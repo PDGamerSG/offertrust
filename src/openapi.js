@@ -40,6 +40,7 @@ const Terms = {
     workMode: { enum: ['On-site', 'Hybrid', 'Remote'] }, employmentType: { enum: ['Full-time', 'Part-time', 'Contract', 'Internship'] },
     amount: { type: 'integer', minimum: 1 }, currency: { enum: ['INR', 'USD', 'EUR', 'GBP', 'CAD'] },
     startDate: { type: 'string', format: 'date' }, expiresOn: { type: 'string', format: 'date' }, notes: { type: 'string', maxLength: 1000 },
+    letterHash: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'Optional SHA-256 of the offer letter file, signed into the offer when it is issued.' },
   },
 };
 
@@ -49,6 +50,7 @@ const Receipt = {
     code: { type: 'string' }, company: { type: 'string' }, title: { type: 'string' }, status: { type: 'string' },
     result: { enum: ['verified', 'expired', 'revoked', 'issuer-unverified', 'integrity-failed'] },
     issuerVerified: { type: 'boolean' }, integrityPassed: { type: 'boolean' }, fingerprint: { type: 'string' },
+    letterRegistered: { type: 'boolean', description: 'True when the issuer registered an offer letter file fingerprint.' },
   },
 };
 
@@ -123,6 +125,11 @@ export function openApiDocument(serverUrl = '/') {
         } },
       }) },
       '/api/verify/batch': { post: operation('Verification', 'Verify up to 25 offer codes at once', { limit: '120 requests per 5 minutes', request: { type: 'object', required: ['codes'], properties: { codes: { type: 'array', maxItems: 25, items: { type: 'string' } } } } }) },
+      '/api/verify/{code}/letter': { post: operation('Verification', 'Check an offer letter file by its SHA-256; the file itself never leaves the device', {
+        limit: '120 requests per 5 minutes', params: code,
+        request: { type: 'object', required: ['sha256'], properties: { sha256: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' } } },
+        response: { type: 'object', properties: { code: { type: 'string' }, result: { type: 'string' }, registered: { type: 'boolean' }, match: { type: ['boolean', 'null'] }, checkedAt: { type: 'string', format: 'date-time' } } },
+      }) },
       '/api/verify/{code}/badge.svg': { get: operation('Verification', 'Embeddable SVG badge that reflects the live verification result', { params: code, produces: 'image/svg+xml' }) },
       '/api/verify/{code}/qr.svg': { get: operation('Verification', 'QR code that opens the public receipt', { params: code, produces: 'image/svg+xml' }) },
       '/api/verify/{code}/calendar.ics': { get: operation('Verification', 'Reply deadline as an iCalendar event with reminders', { params: code, produces: 'text/calendar' }) },

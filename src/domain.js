@@ -7,6 +7,8 @@ const textEncoder = new TextEncoder();
 export const LIVE = 'PUBLIC';
 export const SAMPLE = 'OT-SAMPLE-D4A2194F7BC2D0';
 export const DEMO_CANDIDATE = 'maya.patel@example.test';
+// SHA-256 of public/samples/northline-offer-letter.txt, the fictional letter attached to the sample offer.
+export const SAMPLE_LETTER_HASH = 'f388c7e03f56a05af4b046445a2d9d0685ba631c8327feca1fe02bbd7fd588ce';
 export const codePattern = /^OT-(PUBLIC|SAMPLE|[A-F0-9]{12})-[A-F0-9]{14}$/;
 export const roles = ['recruiter', 'candidate', 'admin'];
 
@@ -41,6 +43,12 @@ function pick(value, label, choices) {
   return value;
 }
 
+function letterHashField(value) {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/i.test(value)) fail(422, 'The offer letter fingerprint must be a SHA-256 value of 64 hexadecimal characters.');
+  return value.toLowerCase();
+}
+
 function dateField(value, label) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(422, 'Enter a valid ' + label + '.');
   const date = new Date(value + 'T00:00:00.000Z');
@@ -69,6 +77,7 @@ export function parseTerms(body, now) {
     startDate,
     expiresOn,
     notes: textField(body.notes ?? '', 'Offer notes', 0, 1000),
+    letterHash: letterHashField(body.letterHash),
   };
 }
 
@@ -117,6 +126,8 @@ export function fingerprint(secret, offer) {
     offer.location, offer.workMode, offer.employmentType, offer.amount, offer.currency,
     offer.startDate, offer.expiresOn, offer.notes, offer.issuedAt,
   ];
+  // Offers issued before letter fingerprints existed keep their original signature.
+  if (offer.letterHash) fields.push(offer.letterHash);
   return sign(secret, 'offer-v1', JSON.stringify(fields), 'hex');
 }
 
@@ -156,6 +167,7 @@ export function publicReceipt(offer, issuer, secret, now, demo) {
     code: offer.code, company: offer.company, title: offer.title, status, result,
     issuerVerified: issuer?.status === 'verified', integrityPassed: intact,
     issuedAt: offer.issuedAt, expiresOn: offer.expiresOn, fingerprint: offer.fingerprint, demo,
+    letterRegistered: Boolean(offer.letterHash),
   };
 }
 
@@ -202,7 +214,7 @@ export function sampleReceipt(secret, now) {
     candidateName: 'Sample Candidate', candidateEmail: 'candidate@example.test', location: 'Bengaluru, India',
     workMode: 'Hybrid', employmentType: 'Full-time', amount: 2400000, currency: 'INR',
     startDate: '2032-03-20', expiresOn: '2032-03-15', notes: 'A fictional offer for the public demo.',
-    issuedAt: '2026-11-29T08:00:00.000Z', status: 'issued',
+    issuedAt: '2026-11-29T08:00:00.000Z', status: 'issued', letterHash: SAMPLE_LETTER_HASH,
   };
   offer.fingerprint = fingerprint(secret, offer);
   return publicReceipt(offer, { status: 'verified' }, secret, now, true);
