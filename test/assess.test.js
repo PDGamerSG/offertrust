@@ -116,3 +116,15 @@ test('demo records never count as verification', () => {
   assert.ok(result.signals.some((signal) => signal.id === 'demo_code'));
   assert.ok(!result.signals.some((signal) => signal.id === 'verified'));
 });
+
+test('UPI payment requests are high-risk signals', () => {
+  const handle = assessOffer({ text: 'You are shortlisted. Pay the Rs 1999 kit charge to hr.northwind@ybl and share the screenshot today.' });
+  const upi = handle.signals.find((signal) => signal.id === 'upi_payment');
+  assert.equal(upi.severity, 'high');
+  assert.equal(upi.evidence, 'Pay to hr.northwind@ybl');
+  assert.ok(handle.advice.some((line) => line.includes('1930')));
+  const app = assessOffer({ text: 'Please send the slot booking amount by PhonePe payment before Friday to keep your seat.' });
+  assert.ok(app.signals.some((signal) => signal.id === 'upi_payment'));
+  const clean = assessOffer({ text: 'Your joining date is 4 January. Contact priya.nair@infosys.com in HR if you have questions.' });
+  assert.ok(!clean.signals.some((signal) => signal.id === 'upi_payment'));
+});

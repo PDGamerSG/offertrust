@@ -8,6 +8,8 @@ const EMPLOYER_STOPWORDS = new Set([
   'pvt', 'private', 'ltd', 'limited', 'inc', 'llc', 'llp', 'corp', 'corporation', 'company', 'co',
   'technologies', 'technology', 'tech', 'solutions', 'services', 'group', 'global', 'india', 'the', 'and',
 ]);
+// UPI payment handles (name@bank) from the common Indian payment apps and banks.
+const UPI_HANDLE = /\b[\w.-]{2,64}@(?:ok(?:axis|hdfcbank|icici|sbi)|ybl|ibl|axl|paytm|upi|apl|yapl|fbl|ptyes|ptaxis|pthdfc|ptsbi|kotak|icici|sbi|hdfcbank|axisbank|yesbank|yesbankltd|idfcbank|idfcfirst|jupiteraxis|freecharge|airtel|jio|waicici|wahdfcbank|wasbi|waaxis|abfspay|axisb|barodampay|cnrb|pnb|unionbank|indus|rbl|federal|kbl|dbs|timecosmos|naviaxis)\b/i;
 const LITTLE_WORK = /\b(no experience|part[- ]time|from home|few hours|[12][- ]?(?:to[- ]?)?[23]? hours? (?:a|per) day|simple tasks?|data entry|typing work|like (?:videos|posts))\b/i;
 
 function fail(message) {
@@ -124,6 +126,13 @@ export const RULES = [
     test: (ctx) => snippet(ctx.text, /\b(?:bank account|account number|card (?:number|details)|credit card|debit card|cvv|otp|one[- ]time password|aadh?aar|pan card|pan number|ssn|social security|passport (?:copy|number|details))\b/i),
   },
   {
+    id: 'upi_payment', label: 'Asks for money through a UPI ID', severity: 'high', weight: 25,
+    test: (ctx) => {
+      const handle = ctx.text.match(UPI_HANDLE)?.[0];
+      return handle ? `Pay to ${handle}` : snippet(ctx.text, /\b(?:pay|send|transfer)\b[^.\n]{0,30}\b(?:upi|gpay|google pay|phonepe|paytm)\b|\b(?:upi|gpay|google pay|phonepe|paytm)\b[^.\n]{0,30}\b(?:payment|transfer|pay)\b/i);
+    },
+  },
+  {
     id: 'untraceable_payment', label: 'Mentions untraceable payment methods', severity: 'high', weight: 25,
     test: (ctx) => snippet(ctx.text, /\b(?:crypto(?:currency)?|bitcoin|btc|usdt|ethereum|gift ?cards?|wire transfer|western union|moneygram)\b/i),
   },
@@ -230,6 +239,7 @@ const ADVICE = {
   upfront_fee: 'Do not pay any fee or deposit. Genuine employers never charge candidates to join.',
   sensitive_data: 'Do not share bank, card, OTP or ID numbers until you have a signed offer and an official HR onboarding portal.',
   untraceable_payment: 'Refuse crypto, gift card or wire transfer requests. They cannot be reversed.',
+  upi_payment: 'Never send money by UPI to get a job. UPI payments are instant and almost impossible to reverse. Report the UPI ID at cybercrime.gov.in or by calling 1930.',
   chat_only: 'Ask for a video or in-person interview and an official company email before going further.',
   urgency: 'Take your time. Real offers allow a reasonable window to review and ask questions.',
   freemail_sender: 'Contact the employer through the phone number or careers page on its official website to confirm the offer.',
